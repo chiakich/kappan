@@ -98,3 +98,39 @@ letterpressCss({ filters: pressTuning({ ink: 1.6, absorbency: 2 }) })
 ## 換字體
 
 字型要自行設定：`typeFamily` 與 `latinFamily` 就是兩個字型堆字串，套件不綁任何一套字，也不幫你載字體檔。
+
+### 從字書樣本起調
+
+示範頁的「字書樣本」預設組對著一本黑白字書調，輪廓保留、墨量只有少量差異：
+
+```js
+const filters = pressTuning({
+  ink: 1.1, pressure: 1, roughness: 0.7,
+  absorbency: 1, wear: 0.65, unevenness: 1.15,
+})
+mount({ paper: '#fff', texture: 0.15, lean: 0.1, weight: 0.6, filters })
+```
+
+先在實際輸出字級下挑接近樣本的明體再調墨量，濾鏡改不了筆形。小字關 `round`、`bleed` 留 3、`displace` 在 0.3–0.7 之間；年代感不要靠大位移或大面積缺塊做。`?tune` 面板可調原始參數，主要控制旁有提示。
+
+`chipAmount` 與 `pinAmount` 現在是缺墨的**深度**而不是面積比例，缺口位置固定、只變淡不整片消失；舊的自訂值外觀會變。缺塊也保留一點底墨，濃淡場改排在拉硬之後，`inkFloor` 不會再被對比抹平。`strength: 0` 輸出原字形，非零時圓角、墨暈、對比與 fade 不受強度影響。
+
+### 小假名與注音的積墨
+
+小字的窄縫與濁點要局部黏合時調 `small.pooling`，不必開 `round`：3×3 卷積把相鄰筆畫的墨相加後蓋回原字身，只填縫不削髮絲。0 關閉、0.5 是常用濃度、1 最強；小字與本文預設 0.25，標題關。`pressTuning` 會隨墨量與吸墨調整它。
+
+```js
+const filters = pressTuning({ ink: 1.1, roughness: 0.7 })
+filters.small = { ...filters.small, pooling: 0.5 }
+mount({ filters })
+```
+
+注音不會依字級自動換濾鏡，要自己掛小字級，且不要在外層已套濾鏡的情況下再過濾一次：
+
+```html
+<div class="lp">
+  <ruby><span class="lp-f-t">銀</span><rt class="lp-f-s">ぎん</rt></ruby>
+</div>
+```
+
+[`demo/kana.html`](demo/kana.html) 是 8／10／12px 假名與直排注音的積墨開關對照。

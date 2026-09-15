@@ -6,7 +6,8 @@
   <feDisplacementMap in="SourceGraphic" in2="fib" scale="0.55" xChannelSelector="R" yChannelSelector="G" result="rough"/>
   <feTurbulence type="fractalNoise" baseFrequency="1.7" numOctaves="3" seed="31" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.4018"/></feComponentTransfer>
   <feConvolveMatrix in="rough" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="rough" in2="einner" operator="out" result="eband"/>
@@ -14,11 +15,16 @@
   <feComposite in="rough" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-26.4"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-26.4"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="1.5" intercept="-0.1"/></feComponentTransfer>
+  <feConvolveMatrix in="hard" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+  <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
 </filter>
 
 <filter id="lp-t" x="-16%" y="-16%" width="132%" height="132%" color-interpolation-filters="sRGB">
@@ -26,7 +32,8 @@
   <feDisplacementMap in="SourceGraphic" in2="fib" scale="0.65" xChannelSelector="R" yChannelSelector="G" result="rough"/>
   <feTurbulence type="fractalNoise" baseFrequency="1.05" numOctaves="4" seed="27" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.3835"/></feComponentTransfer>
   <feConvolveMatrix in="rough" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="rough" in2="einner" operator="out" result="eband"/>
@@ -34,16 +41,21 @@
   <feComposite in="rough" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-27.2"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-27.2"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="1.4" intercept="-0.1"/></feComponentTransfer>
+  <feConvolveMatrix in="hard" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+  <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.13" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
   <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.8 0.89 0.97 1 1"/></feComponentTransfer>
-  <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
+  <feComposite in="pooled" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
 <filter id="lp-d" x="-22%" y="-22%" width="144%" height="144%" color-interpolation-filters="sRGB">
@@ -59,7 +71,8 @@
   <feComposite in="rough" in2="squashed" operator="over" result="gain"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="4" seed="19" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.5888"/></feComponentTransfer>
   <feConvolveMatrix in="gain" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="gain" in2="einner" operator="out" result="eband"/>
@@ -67,7 +80,8 @@
   <feComposite in="gain" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-28.8"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-28.8"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
@@ -84,26 +98,28 @@
   <feDisplacementMap in="SourceGraphic" in2="wp" scale="0.8" xChannelSelector="R" yChannelSelector="G" result="warped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.34" numOctaves="3" seed="7" result="fib"/>
   <feDisplacementMap in="warped" in2="fib" scale="1.2" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="23" result="inkmaskN"/>
-  <feColorMatrix in="inkmaskN" type="luminanceToAlpha" result="inkmaskL"/>
-  <feComponentTransfer in="inkmaskL" result="inkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="inkmaskS" result="inkmask"><feFuncA type="table" tableValues="0.5 0.725 0.925 1 1"/></feComponentTransfer>
-  <feComposite in="rough" in2="inkmask" operator="in" result="uneven"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="47" result="pin"/>
   <feColorMatrix in="pin" type="luminanceToAlpha" result="pinl"/>
-  <feComponentTransfer in="pinl" result="pinmask"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1"/></feComponentTransfer>
-  <feConvolveMatrix in="uneven" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
+  <feComponentTransfer in="pinl" result="pinmaskShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="pinmaskShape" result="pinmask"><feFuncA type="linear" slope="0.2409"/></feComponentTransfer>
+  <feConvolveMatrix in="rough" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
-  <feComposite in="uneven" in2="einner" operator="out" result="eband"/>
+  <feComposite in="rough" in2="einner" operator="out" result="eband"/>
   <feComposite in="pinmask" in2="eband" operator="in" result="pinRim"/>
-  <feComposite in="uneven" in2="pinRim" operator="out" result="chipped"/>
+  <feComposite in="rough" in2="pinRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-26.4"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-26.4"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="1.8" intercept="-0.03"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="23" result="cinkmaskN"/>
+  <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
+  <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
+  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.8 0.89 0.97 1 1"/></feComponentTransfer>
+  <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
 <filter id="lp-clean-s" x="-14%" y="-14%" width="128%" height="128%" color-interpolation-filters="sRGB">
@@ -111,7 +127,8 @@
   <feDisplacementMap in="SourceGraphic" in2="fib" scale="0.193" xChannelSelector="R" yChannelSelector="G" result="rough"/>
   <feTurbulence type="fractalNoise" baseFrequency="1.7" numOctaves="3" seed="31" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.1706"/></feComponentTransfer>
   <feConvolveMatrix in="rough" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="rough" in2="einner" operator="out" result="eband"/>
@@ -119,11 +136,16 @@
   <feComposite in="rough" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-35.24"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-26.4"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.573"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="1.5" intercept="-0.1"/></feComponentTransfer>
+  <feConvolveMatrix in="hard" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.1225"/></feComponentTransfer>
+  <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
 </filter>
 
 <filter id="lp-clean-t" x="-16%" y="-16%" width="132%" height="132%" color-interpolation-filters="sRGB">
@@ -131,7 +153,8 @@
   <feDisplacementMap in="SourceGraphic" in2="fib" scale="0.227" xChannelSelector="R" yChannelSelector="G" result="rough"/>
   <feTurbulence type="fractalNoise" baseFrequency="1.05" numOctaves="4" seed="27" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.161"/></feComponentTransfer>
   <feConvolveMatrix in="rough" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="rough" in2="einner" operator="out" result="eband"/>
@@ -139,16 +162,21 @@
   <feComposite in="rough" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-35.52"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-27.2"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.573"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="1.4" intercept="-0.1"/></feComponentTransfer>
+  <feConvolveMatrix in="hard" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.1225"/></feComponentTransfer>
+  <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.13" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
   <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.93 0.962 0.99 1 1"/></feComponentTransfer>
-  <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
+  <feComposite in="pooled" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
 <filter id="lp-clean-d" x="-22%" y="-22%" width="144%" height="144%" color-interpolation-filters="sRGB">
@@ -164,7 +192,8 @@
   <feComposite in="rough" in2="squashed" operator="over" result="gain"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="4" seed="19" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.2876"/></feComponentTransfer>
   <feConvolveMatrix in="gain" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="gain" in2="einner" operator="out" result="eband"/>
@@ -172,7 +201,8 @@
   <feComposite in="gain" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-36.08"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-28.8"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.573"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
@@ -189,26 +219,28 @@
   <feDisplacementMap in="SourceGraphic" in2="wp" scale="0.28" xChannelSelector="R" yChannelSelector="G" result="warped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.34" numOctaves="3" seed="7" result="fib"/>
   <feDisplacementMap in="warped" in2="fib" scale="0.42" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="23" result="inkmaskN"/>
-  <feColorMatrix in="inkmaskN" type="luminanceToAlpha" result="inkmaskL"/>
-  <feComponentTransfer in="inkmaskL" result="inkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="inkmaskS" result="inkmask"><feFuncA type="table" tableValues="0.825 0.904 0.974 1 1"/></feComponentTransfer>
-  <feComposite in="rough" in2="inkmask" operator="in" result="uneven"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="47" result="pin"/>
   <feColorMatrix in="pin" type="luminanceToAlpha" result="pinl"/>
-  <feComponentTransfer in="pinl" result="pinmask"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1"/></feComponentTransfer>
-  <feConvolveMatrix in="uneven" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
+  <feComponentTransfer in="pinl" result="pinmaskShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="pinmaskShape" result="pinmask"><feFuncA type="linear" slope="0.0936"/></feComponentTransfer>
+  <feConvolveMatrix in="rough" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
-  <feComposite in="uneven" in2="einner" operator="out" result="eband"/>
+  <feComposite in="rough" in2="einner" operator="out" result="eband"/>
   <feComposite in="pinmask" in2="eband" operator="in" result="pinRim"/>
-  <feComposite in="uneven" in2="pinRim" operator="out" result="chipped"/>
+  <feComposite in="rough" in2="pinRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-35.24"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-26.4"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.573"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="1.8" intercept="-0.03"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="23" result="cinkmaskN"/>
+  <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
+  <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
+  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.93 0.962 0.99 1 1"/></feComponentTransfer>
+  <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
 <filter id="lp-inky-s" x="-14%" y="-14%" width="128%" height="128%" color-interpolation-filters="sRGB">
@@ -220,7 +252,8 @@
   <feComposite in="rough" in2="squashed" operator="over" result="gain"/>
   <feTurbulence type="fractalNoise" baseFrequency="1.7" numOctaves="3" seed="31" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.1257"/></feComponentTransfer>
   <feConvolveMatrix in="gain" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="gain" in2="einner" operator="out" result="eband"/>
@@ -228,11 +261,16 @@
   <feComposite in="gain" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-36"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-36"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="3.4" intercept="-0.1"/></feComponentTransfer>
+  <feConvolveMatrix in="hard" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+  <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
 </filter>
 
 <filter id="lp-inky-t" x="-16%" y="-16%" width="132%" height="132%" color-interpolation-filters="sRGB">
@@ -244,7 +282,8 @@
   <feComposite in="rough" in2="squashed" operator="over" result="gain"/>
   <feTurbulence type="fractalNoise" baseFrequency="1.05" numOctaves="4" seed="27" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.1257"/></feComponentTransfer>
   <feConvolveMatrix in="gain" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="gain" in2="einner" operator="out" result="eband"/>
@@ -252,16 +291,21 @@
   <feComposite in="gain" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-36"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-36"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="4" intercept="-0.1"/></feComponentTransfer>
+  <feConvolveMatrix in="hard" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+  <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.13" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
   <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.8 0.89 0.97 1 1"/></feComponentTransfer>
-  <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
+  <feComposite in="pooled" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
 <filter id="lp-inky-d" x="-22%" y="-22%" width="144%" height="144%" color-interpolation-filters="sRGB">
@@ -277,7 +321,8 @@
   <feComposite in="rough" in2="squashed" operator="over" result="gain"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="4" seed="19" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1"/></feComponentTransfer>
+  <feComponentTransfer in="motl" result="chipShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="chipShape" result="chip"><feFuncA type="linear" slope="0.2328"/></feComponentTransfer>
   <feConvolveMatrix in="gain" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
   <feComposite in="gain" in2="einner" operator="out" result="eband"/>
@@ -285,7 +330,8 @@
   <feComposite in="gain" in2="chipRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-36.8"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-36.8"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
@@ -302,25 +348,27 @@
   <feDisplacementMap in="SourceGraphic" in2="wp" scale="0.8" xChannelSelector="R" yChannelSelector="G" result="warped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.34" numOctaves="3" seed="7" result="fib"/>
   <feDisplacementMap in="warped" in2="fib" scale="1.2" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="23" result="inkmaskN"/>
-  <feColorMatrix in="inkmaskN" type="luminanceToAlpha" result="inkmaskL"/>
-  <feComponentTransfer in="inkmaskL" result="inkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="inkmaskS" result="inkmask"><feFuncA type="table" tableValues="0.78 0.879 0.967 1 1"/></feComponentTransfer>
-  <feComposite in="rough" in2="inkmask" operator="in" result="uneven"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="47" result="pin"/>
   <feColorMatrix in="pin" type="luminanceToAlpha" result="pinl"/>
-  <feComponentTransfer in="pinl" result="pinmask"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1"/></feComponentTransfer>
-  <feConvolveMatrix in="uneven" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
+  <feComponentTransfer in="pinl" result="pinmaskShape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="pinmaskShape" result="pinmask"><feFuncA type="linear" slope="0.0654"/></feComponentTransfer>
+  <feConvolveMatrix in="rough" order="5" kernelMatrix="1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1" divisor="256" edgeMode="none" result="eb"/>
   <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="60" intercept="-48"/></feComponentTransfer>
-  <feComposite in="uneven" in2="einner" operator="out" result="eband"/>
+  <feComposite in="rough" in2="einner" operator="out" result="eband"/>
   <feComposite in="pinmask" in2="eband" operator="in" result="pinRim"/>
-  <feComposite in="uneven" in2="pinRim" operator="out" result="chipped"/>
+  <feComposite in="rough" in2="pinRim" operator="out" result="chipped"/>
   <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="3" seed="71" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="40" intercept="-36.8"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="40" intercept="-36.8"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
   <feComposite in="vm" in2="einner" operator="in" result="vmi"/>
   <feComposite in="chipped" in2="vmi" operator="out" result="voided"/>
   <feConvolveMatrix in="voided" order="3" kernelMatrix="1 2 1 2 4 2 1 2 1" divisor="16" edgeMode="none" result="b"/>
   <feComponentTransfer in="b" result="hard"><feFuncA type="linear" slope="1.6" intercept="-0.03"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="23" result="cinkmaskN"/>
+  <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
+  <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
+  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.78 0.879 0.967 1 1"/></feComponentTransfer>
+  <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 </svg>

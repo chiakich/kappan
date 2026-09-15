@@ -185,6 +185,8 @@ const chip = (p: Press, d: typeof FILTER_DEFAULTS.text, fill: number): Partial<C
   // 拿滑桿掃過去會在 0.24→0.27 之間突然粗一圈，而且門檻隨螢幕的 DPR 跑。
   // 固定值不會跳，所以留著沒關係；「墨往外擠」改由墨暈加拉硬去做。
   dilate: d.dilate,
+  // 小字的窄縫先黏合；墨少時退掉填縫，不靠削除原有筆畫變細。
+  pooling: clamp(d.pooling * ramp(inkEqOf(p), 0, 1, 1.65) * ramp(p.absorbency, 0.4, 1, 1.15), 0, 1),
   // 暈圈的不規則是印壓的事：壓得愈重，被擠出去的墨愈多，邊緣愈不受字面控制。
   // 墨量不進來 —— 墨多而壓力正常，多出來的墨是均勻地胖，不是擠出去的。
   squash: clamp(d.squash * ramp(p.pressure, 0.3, 1, 1.8), 0, 4),

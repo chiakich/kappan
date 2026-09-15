@@ -6,13 +6,16 @@
  *   -d 標題與印章（多一道 dilate 模擬吃墨脹開）
  *   -x 大字／見本級數（印章式的沾墨不勻）
  *
- * 前三支走的是「挖」：用 discrete 化的遮罩把零星像素 composite out 掉，做鉛字缺角。
+ * 前三支走的是「挖」：噪點遮罩把零星像素 composite out 掉，做鉛字缺角。
  * 那一招在內文級數看起來是斑駁，但噪點的週期是絕對長度不會跟著字級放大 ——
  * 放到 60px 以上就變成整塊筆畫被剪掉，字會散掉。
  *
  * 所以 -x 走的是「調密度」：低頻噪點映射成一張大多接近 1、偶爾掉到 inkFloor 的
  * 濃淡場，再用 operator="in" 乘進來源的 alpha。筆畫結構完整保留，只是有的地方
  * 吃墨飽、有的地方虛 —— 印章蓋不勻就是這樣。真正挖掉的只有最後那道細砂眼。
+ *
+ * 挖的位置固定，參數只改深度：門檻跟著參數跑會在跨過噪點峰值時整片消失。
+ * 濃淡場一律排在拉硬之後，否則會被對比推回實心。
  *
  * 每一支的參數都開放調整，見 FilterTuning。
  */
@@ -76,6 +79,8 @@ export interface ChipTuning {
   warp: number
   /** 吃墨脹開的半徑，0 為不脹。 */
   dilate: number
+  /** 筆畫間的積墨，0~1。0 關閉；0.5 是常用濃度，見 poolingPass。小字預設 .25。 */
+  pooling: number
   /**
    * 被擠出去的那圈墨，邊緣要比字面本身抖多少像素。只在 dilate > 0 時作用。
    *
@@ -102,7 +107,7 @@ export interface ChipTuning {
   deboss: number
   /** 缺角的尺度。數字愈小，單個缺口愈大。 */
   chipFrequency: number
-  /** 缺角佔的比例，0~1。0 為完全不缺。 */
+  /** 缺角深度，0~1。0 為完全不缺。位置固定，只改缺掉多少墨。 */
   chipAmount: number
   /**
    * 把缺角限制在筆畫邊緣多寬的一圈內：false 不限制、3 一像素、5 兩像素。
@@ -158,8 +163,9 @@ export interface InkTuning {
   inkFrequency: number
   /** 最淡處還剩多少墨，0~1。設 1 就是完全均勻。 */
   inkFloor: number
-  /** 細砂眼佔的比例，0~1。 */
+  /** 細砂眼的頻率。 */
   pinFrequency: number
+  /** 砂眼深度，0~1。意義同 ChipTuning.chipAmount。 */
   pinAmount: number
   /** 砂眼限制在邊緣多寬的一圈內。欄位意義同 ChipTuning。 */
   chipEdge: BleedKernel
@@ -179,8 +185,8 @@ export interface InkTuning {
 
 export interface FilterTuning {
   /**
-   * 全域強度倍率。1 為預設，0 等於整組關掉（字還在，只是不再破）。
-   * 會同時縮放位移、脹開、缺角比例，並把濃淡往均勻拉。
+   * 全域強度倍率。1 為預設，0 直接輸出原字形。
+   * 縮放位移、脹開、積墨與缺角深度，並把濃淡往均勻拉；圓角、墨暈、拉硬與 fade 不受影響。
    */
   strength?: number
   /** 內文小字 */
@@ -200,6 +206,7 @@ export interface FilterTuning {
 // -s / -t 是「平滑過」的一組：位移 .55 → .65 緩升、墨暈一律 3（一像素，髮絲不會被兩像素的暈吞掉）、
 // 拉硬內文略高於標題。字內濃淡的波長取字身一半；六號字身裡塞不下濃淡，floor 留 1（關）。
 const SMALL: ChipSpec = {
+  pooling: 0.25,
   grainFrequency: 1.1, displace: 0.55, warp: 0, dilate: 0, squash: 0.8, rim: 0, deboss: 0, chipFrequency: 1.7, chipAmount: 0.16,
   voidFrequency: 0.35, voidThreshold: 0.66, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: false as BleedKernel, roundThreshold: 0.41,
@@ -209,6 +216,7 @@ const SMALL: ChipSpec = {
 }
 // 這一級涵蓋 8 到 17pt，只有一支濾鏡，斑塊相對字身的比例會隨字號略變。
 const TEXT: ChipSpec = {
+  pooling: 0.25,
   grainFrequency: 0.88, displace: 0.65, warp: 0, dilate: 0, squash: 1, rim: 0, deboss: 0, chipFrequency: 1.05, chipAmount: 0.15,
   voidFrequency: 0.35, voidThreshold: 0.68, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: false as BleedKernel, roundThreshold: 0.41,
@@ -220,6 +228,7 @@ const TEXT: ChipSpec = {
 // 墨暈 3 留一像素的柔邊而不糊；積墨門檻 .41 接近純圓角；位移 .65 給輪廓一點紙纖維感。
 // 字內濃淡取 .157 / .87：比「一顆字一塊」細得多，是筆畫上細碎的沾墨不勻。
 const HEADING: ChipSpec = {
+  pooling: 0,
   grainFrequency: 0.6, displace: 0.65, warp: 0.4, dilate: 0.1, squash: 0.8, rim: 0, deboss: 0, chipFrequency: 0.5, chipAmount: 0.295,
   voidFrequency: 0.35, voidThreshold: 0.72, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: 3 as BleedKernel, roundThreshold: 0.41,
@@ -227,10 +236,10 @@ const HEADING: ChipSpec = {
   grainOctaves: 3, chipOctaves: 4, seed: 13, chipSeed: 19, inkOctaves: 2, inkSeed: 23, margin: 22, edgeThreshold: 0.8,
   warpFrequency: 0.03, warpSeed: 3, squashFrequency: 0.14, squashSeed: 37, pitRadius: 1,
 }
-// -x 對著實印照片在初號上調過：密度場換成拉開對比的版本後 floor 留在 .5，
-// 位移放到 1.2，拉硬 1.8 讓砂眼與缺塊的邊乾淨一點。
+// -x 對著實印照片在初號上調過：位移放到 1.2，拉硬 1.8 讓砂眼與缺塊的邊乾淨一點。
+// 濃淡場移到拉硬之後，對比不再把它壓回去，floor 從 .5 提到 .8 才不會變成整團灰斑。
 const LARGE: InkSpec = {
-  grainFrequency: 0.34, displace: 1.2, warp: 0.8, rim: 0, deboss: 0, inkFrequency: 0.06, inkFloor: 0.5,
+  grainFrequency: 0.34, displace: 1.2, warp: 0.8, rim: 0, deboss: 0, inkFrequency: 0.06, inkFloor: 0.8,
   pinFrequency: 0.55, pinAmount: 1 / 12,
   voidFrequency: 0.35, voidThreshold: 0.66, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: false as BleedKernel, roundThreshold: 0.49,
@@ -239,18 +248,19 @@ const LARGE: InkSpec = {
   warpFrequency: 0.02, warpSeed: 3, pitRadius: 1,
 }
 
-// 48 段夠細，1/7、1/4、1/12 都落得回原本的門檻上。1 一律放在最亮那端。
-const STEPS = 48
-const discreteTable = (amount: number) => {
-  const ones = Math.max(0, Math.min(STEPS, Math.round(amount * STEPS)))
-  return Array.from({ length: STEPS }, (_, i) => (i >= STEPS - ones ? 1 : 0)).join(' ')
+// 缺角遮罩。門檻固定在噪點的 .525，amount 只改深度（上限 .85，永遠留一點底墨）；
+// 門檻跟著 amount 跑的話，滑桿跨過噪點峰值時會整片一起消失。
+const wearMask = (input: string, out: string, amount: number) => {
+  const depth = +(0.85 * (1 - Math.exp(-4 * Math.max(0, amount)))).toFixed(4)
+  return `  <feComponentTransfer in="${input}" result="${out}Shape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="${out}Shape" result="${out}"><feFuncA type="linear" slope="${depth}"/></feComponentTransfer>
+`
 }
-
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
 
 /**
- * 缺塊：整塊筆畫不見，或一條筆畫斷成兩截。chipFrequency 那道砂眼的洞只有 1px 左右，
+ * 缺塊：一段筆畫明顯變淡、幾乎斷開，但留一點底墨。chipFrequency 那道砂眼的洞只有 1px 左右，
  * 在內文級數是斑駁，但咬不斷任何東西；這一道的頻率低一個數量級，洞才吃得掉筆畫。
  *
  * 門檻直接砍在原始噪點上，不先正規化再取「最亮的百分之幾」。feTurbulence 的輸出
@@ -269,14 +279,15 @@ const voidPass = (
    */
   interior?: string
 ) => {
-  // 跟其他參數一致：strength 0 等於整道關掉，2 等於破得更兇。
-  const threshold = 1 - (1 - t.voidThreshold) * strength
-  if (threshold >= 1) return { markup: '', out: input }
+  // 位置固定、strength 只改深度，理由同 wearMask。
+  const threshold = clamp01(t.voidThreshold)
+  if (threshold >= 1 || strength <= 0) return { markup: '', out: input }
   const k = t.voidHardness
   return {
     markup: `  <feTurbulence type="fractalNoise" baseFrequency="${t.voidFrequency}" numOctaves="${t.voidOctaves}" seed="${t.voidSeed}" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="${k}" intercept="${+(-k * threshold).toFixed(3)}"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="${k}" intercept="${+(-k * threshold).toFixed(3)}"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="${+(0.9 * strength / (strength + 0.2)).toFixed(3)}"/></feComponentTransfer>
   ${interior ? `<feComposite in="vm" in2="${interior}" operator="in" result="vmi"/>\n  ` : ''}<feComposite in="${input}" in2="${interior ? 'vmi' : 'vm'}" operator="out" result="voided"/>\n`,
     out: 'voided',
   }
@@ -510,6 +521,26 @@ const squashPass = (
   <feComposite in="${core}" in2="squashed" operator="over" result="${out}"/>\n`
 }
 
+/**
+ * 筆畫間積墨，跟圓角分開做。3×3 卷積讓相鄰筆畫的墨相加，狹縫比外緣先填滿；
+ * 原字身 over 在上面，所以不像 roundFilter 那樣會用門檻切掉髮絲。
+ * 排在拉硬之後、濃淡之前：填縫不會被門檻吃掉，也一起承受缺墨。
+ */
+const poolingPass = (amount: number, input: string) => {
+  if (amount <= 0) return { markup: '', out: input }
+  // 常用的 .7 濃度放在控制值正中央，兩側仍連續到 0 / 1。
+  const control = clamp01(amount)
+  const opacity = control <= 0.5 ? control * 1.4 : 0.7 + (control - 0.5) * 0.6
+  const k = KERNELS[3]
+  return {
+    markup: `  <feConvolveMatrix in="${input}" order="3" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="${+opacity.toFixed(4)}"/></feComponentTransfer>
+  <feComposite in="${input}" in2="poolInk" operator="over" result="pooled"/>\n`,
+    out: 'pooled',
+  }
+}
+
 const chipFilter = (id: string, t: ChipSpec, strength: number) => {
   const displace = t.displace * strength
   const dilate = t.dilate * strength
@@ -522,7 +553,8 @@ const chipFilter = (id: string, t: ChipSpec, strength: number) => {
   const gap = voidPass(t, 'chipped', strength, band.out ? 'einner' : undefined)
   // squash 有開就把脹開的結果先抖過再叫 gain，沒開就直接叫 gain。
   const squash = dilate > 0 ? squashPass(t, 'rough', 'grown', strength, 'gain') : ''
-  const inked = inkPass(t, 'hard', strength, 'inked')
+  const pooled = poolingPass(t.pooling * strength, 'hard')
+  const inked = inkPass(t, pooled.out, strength, 'inked')
   const rim = rimPass(t.rim, inked.out, band.out ? 'einner' : undefined, 'rimmed')
   const fade = fadePass(t.fade, rim.out, 'faded')
   const deboss = debossPass(t, 'rough', fade.out, strength, 'pressed')
@@ -536,36 +568,32 @@ ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequenc
   <feDisplacementMap in="${warped.out}" in2="fib" scale="${+displace.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
 ${grow}  <feTurbulence type="fractalNoise" baseFrequency="${t.chipFrequency}" numOctaves="${t.chipOctaves}" seed="${t.chipSeed}" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="${discreteTable(clamp01(t.chipAmount * strength))}"/></feComponentTransfer>
-${band.markup}${band.out ? `  <feComposite in="chip" in2="${band.out}" operator="in" result="chipRim"/>\n` : ''}  <feComposite in="${base}" in2="${band.out ? 'chipRim' : 'chip'}" operator="out" result="chipped"/>
+${wearMask('motl', 'chip', t.chipAmount * strength)}${band.markup}${band.out ? `  <feComposite in="chip" in2="${band.out}" operator="in" result="chipRim"/>\n` : ''}  <feComposite in="${base}" in2="${band.out ? 'chipRim' : 'chip'}" operator="out" result="chipped"/>
 ${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? 'b' : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`
+${pooled.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`
 }
 
 const inkFilter = (id: string, t: InkSpec, strength: number) => {
   const size = 100 + t.margin * 2
-  // strength 0 = 完全均勻；strength 2 = 淡處再淡一倍。
-  const floor = clamp01(1 - (1 - t.inkFloor) * strength)
   const shaped = roundFilter(t, 'shaped')
   const warped = warpPass(t, shaped.out, strength)
   // 砂眼也限在邊緣：新字的砂眼是鑄造缺陷（會在面上），但 wear 拉高時多出來的
   // 是磨損，那發生在邊上。兩者共用一道遮罩，取磨損那個位置比較不會像髒點。
-  const band = edgeBand(t, 'uneven')
+  const band = edgeBand(t, 'rough')
   const gap = voidPass(t, 'chipped', strength, band.out ? 'einner' : undefined)
-  const rim = rimPass(t.rim, 'hard', band.out ? 'einner' : undefined, 'rimmed')
+  const inked = inkPass(t, 'hard', strength, 'inked')
+  const rim = rimPass(t.rim, inked.out, band.out ? 'einner' : undefined, 'rimmed')
   const fade = fadePass(t.fade, rim.out, 'faded')
   const deboss = debossPass(t, 'rough', fade.out, strength, 'pressed')
   return `
 <filter id="${id}" x="-${t.margin}%" y="-${t.margin}%" width="${size}%" height="${size}%" color-interpolation-filters="sRGB">
 ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequency="${t.grainFrequency}" numOctaves="${t.grainOctaves}" seed="${t.seed}" result="fib"/>
   <feDisplacementMap in="${warped.out}" in2="fib" scale="${+(t.displace * strength).toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-${densityMask(t, floor, 'inkmask')}  <feComposite in="rough" in2="inkmask" operator="in" result="uneven"/>
   <feTurbulence type="fractalNoise" baseFrequency="${t.pinFrequency}" numOctaves="${t.pinOctaves}" seed="${t.pinSeed}" result="pin"/>
   <feColorMatrix in="pin" type="luminanceToAlpha" result="pinl"/>
-  <feComponentTransfer in="pinl" result="pinmask"><feFuncA type="discrete" tableValues="${discreteTable(clamp01(t.pinAmount * strength))}"/></feComponentTransfer>
-${band.markup}${band.out ? `  <feComposite in="pinmask" in2="${band.out}" operator="in" result="pinRim"/>\n` : ''}  <feComposite in="uneven" in2="${band.out ? 'pinRim' : 'pinmask'}" operator="out" result="chipped"/>
+${wearMask('pinl', 'pinmask', t.pinAmount * strength)}${band.markup}${band.out ? `  <feComposite in="pinmask" in2="${band.out}" operator="in" result="pinRim"/>\n` : ''}  <feComposite in="rough" in2="${band.out ? 'pinRim' : 'pinmask'}" operator="out" result="chipped"/>
 ${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? 'b' : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${rim.markup}${fade.markup}${deboss.markup}</filter>`
+${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`
 }
 
 /**
@@ -579,9 +607,6 @@ export const FILTER_VARIANTS = {
   clean: { strength: 0.35 },
   /**
    * 吃墨：滾筒上墨太多，筆畫脹開糊在一起，但不太破。
-   *
-   * 沒有反方向的「破更兇」那一套 —— 實測 strength 1.15 跟預設幾乎分不出來、
-   * 1.3 就已經難看，中間沒有可用區間。預設值本身就接近破損的上限了。
    */
   inky: {
     small: { dilate: 0.2, chipAmount: 0.04, voidThreshold: 0.9, contrast: 3.4 },
@@ -597,7 +622,13 @@ export type VariantName = keyof typeof FILTER_VARIANTS
 export const VARIANT_NAMES = Object.keys(FILTER_VARIANTS) as VariantName[]
 
 const oneSet = (idPrefix: string, tuning: FilterTuning) => {
-  const strength = tuning.strength ?? 1
+  const strength = Math.max(0, tuning.strength ?? 1)
+  // 0 是原字形。空的 <filter> 不合法，放一道無位移的 feOffset 當恆等。
+  if (strength === 0) {
+    return ['s', 't', 'd', 'x']
+      .map((tier) => `<filter id="${idPrefix}-${tier}"><feOffset in="SourceGraphic" dx="0" dy="0"/></filter>`)
+      .join('\n')
+  }
   return [
     chipFilter(`${idPrefix}-s`, { ...SMALL, ...tuning.small }, strength),
     chipFilter(`${idPrefix}-t`, { ...TEXT, ...tuning.text }, strength),

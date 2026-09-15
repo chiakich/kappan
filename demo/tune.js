@@ -11,6 +11,7 @@ const RANGE = {
   displace: [0, 4, 0.05],
   warp: [0, 6, 0.1],
   dilate: [0, 1, 0.05],
+  pooling: [0, 1, 0.01],
   squash: [0, 4, 0.1],
   rim: [0, 0.5, 0.01],
   deboss: [0, 1, 0.02],
@@ -29,6 +30,18 @@ const RANGE = {
 }
 // 核心大小是三選一，不是連續量。
 const KERNELS = ['chipEdge', 'round', 'bleed']
+const HINT = {
+  pooling: '筆畫間積墨。小字與本文預設 .25，0 關閉。',
+  displace: '小字留在 .3–.7；再大會扯斷細筆畫。',
+  chipAmount: '缺角深度，位置固定；不是挖掉的面積比例。',
+  pinAmount: '砂眼深度；先調 inkFloor 的濃淡，再加一點砂眼。',
+  voidThreshold: '越低缺塊越多，從 .7–.85 起調。',
+  round: '小字建議關；大核心配高門檻會削掉細橫畫。',
+  bleed: '小字用 3×3，5×5 容易糊住字腔。',
+  dilate: '半徑隨螢幕像素密度跳階，少量固定使用。',
+  inkFloor: '最淡處的底墨；越低越斑駁，從 .75–.9 起試。',
+}
+const hint = (k) => HINT[k] ? `<p class="sg why">${HINT[k]}</p>` : ''
 // 拉桿正中間永遠是預設值：左半段 [lo, d]、右半段 [d, hi]，兩側刻度不同但整個範圍都到得了。
 // 預設剛好在邊界時沒有可分的兩段，退回線性。
 const toVal = (k, d, t) => {
@@ -93,9 +106,8 @@ export const init = (api) => {
     return Object.fromEntries(fieldsOf(t).map((k) => [k, full[k]]))
   }
   const fmt = (v) => (typeof v === 'number' ? +v.toFixed(3) : v)
-// 基準是中性成因算出來的那份，不是 filters.ts 的常數：兩者只差 press.ts 在中性紙下
-// 把墨暈升到 5。套件實際印出來的預設是前者，回預設、居中、差異都以它為準。
-const baselineOf = (t) => publicOf(t, pressTuning(NEUTRAL_PRESS)[TIER_KEY[t]])
+  // 與主面板的中性成因保持一致。
+  const baselineOf = (t) => publicOf(t, pressTuning(NEUTRAL_PRESS)[TIER_KEY[t]])
 
   const build = () => {
     tier = tierOf()
@@ -110,12 +122,13 @@ const baselineOf = (t) => publicOf(t, pressTuning(NEUTRAL_PRESS)[TIER_KEY[t]])
           const opts = [false, 3, 5]
             .map((o) => `<option value="${o}"${String(o) === String(v) ? ' selected' : ''}>${o === false ? '關' : `${o}×${o}`}</option>`)
             .join('')
-          return `<div class="dial"><div class="head"><p class="tp name">${k}</p></div><select class="sg" data-k="${k}">${opts}</select></div>`
+          return `<div class="dial"><div class="head"><p class="tp name">${k}</p></div><select class="sg" data-k="${k}">${opts}</select>${hint(k)}</div>`
         }
         const d = base[k]
         return `<div class="dial">
   <div class="head"><p class="tp name">${k}</p><span class="val" id="tune-${k}-val">${fmt(v)}</span></div>
   <input type="range" data-k="${k}" min="0" max="1" step="0.002" value="${toT(k, d, v)}" aria-label="${k}" title="預設 ${fmt(d)}">
+  ${hint(k)}
 </div>`
       })
       .join('')

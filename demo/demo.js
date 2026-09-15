@@ -64,6 +64,7 @@ const readPress = () => Object.fromEntries(Object.entries(PRESS).map(([k, id]) =
 // 成因同時往缺墨的方向偏，缺塊會疊到字整個碎掉。這幾組都留在讀得出字的範圍內。
 const PRESETS = {
   標準: NEUTRAL_PRESS,
+  字書樣本: { ink: 1.1, pressure: 1, roughness: 0.7, absorbency: 1, wear: 0.65, unevenness: 1.15 },
   墨上太多: { ink: 1.75, pressure: 1.3, roughness: 1, absorbency: 1, wear: 1, unevenness: 0.6 },
   墨不夠: { ink: 0.6, pressure: 0.8, roughness: 1.1, absorbency: 1, wear: 1, unevenness: 1.4 },
   粗紙手刷: { ink: 1.05, pressure: 0.8, roughness: 1.7, absorbency: 1.6, wear: 1.15, unevenness: 1.3 },
@@ -109,7 +110,8 @@ const remount = () => {
     // 彎曲、暈圈抖動、壓痕在內文級數上關著，拿標題級的值來顯示才看得出成因在動。
     const h = filters.heading
     $('recipe').textContent = [
-      `圓角／積墨   ${t.round ? `${t.round}×${t.round}　門檻 ${t.roundThreshold.toFixed(2)}` : '關'}`,
+      `圓角         ${t.round ? `${t.round}×${t.round}　門檻 ${t.roundThreshold.toFixed(2)}` : '關'}`,
+      `筆畫間積墨   本文 ${t.pooling.toFixed(2)}　小字 ${filters.small.pooling.toFixed(2)}`,
       `推歪         ${t.displace.toFixed(2)}`,
       `崩角         ${t.chipAmount.toFixed(3)}　尺度 ${t.chipFrequency.toFixed(2)}　${t.chipEdge ? `限在邊緣 ${t.chipEdge === 5 ? '兩' : '一'}像素` : '不限位'}`,
       `缺塊門檻     ${t.voidThreshold.toFixed(3)}`,

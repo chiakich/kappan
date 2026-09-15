@@ -1,0 +1,45 @@
+// 濾鏡輸出的靜態檢查。先 npm run build，再 npm run check。
+import assert from 'node:assert/strict'
+import { filtersMarkup, pressTuning, FILTER_DEFAULTS } from '../dist/kappan.js'
+
+const CAUSES = ['ink', 'pressure', 'roughness', 'absorbency', 'wear', 'unevenness']
+
+// 六個成因各取 0 / 2 的 64 種端點組合：數值有限、每個 in/in2 都指到前面產生過的 result。
+for (let mask = 0; mask < 64; mask++) {
+  const press = Object.fromEntries(CAUSES.map((k, i) => [k, ((mask >> i) & 1) * 2]))
+  const svg = filtersMarkup('check', pressTuning(press), true)
+  assert(!/NaN|Infinity|undefined/.test(svg))
+  for (const filter of svg.matchAll(/<filter\b[^>]*>([\s\S]*?)<\/filter>/g)) {
+    const seen = new Set(['SourceGraphic', 'SourceAlpha'])
+    for (const [tag] of filter[1].matchAll(/<fe\w+\b[^>]*>/g)) {
+      for (const [, ref] of tag.matchAll(/\bin2?="([^"]+)"/g)) assert(seen.has(ref), `missing ${ref}`)
+      const result = tag.match(/\bresult="([^"]+)"/)
+      if (result) seen.add(result[1])
+    }
+  }
+}
+
+// strength 0 是四支恆等濾鏡。
+const zero = filtersMarkup('zero', { strength: 0, heading: { round: 5, fade: 0.3 } })
+assert.equal(zero.match(/<feOffset in="SourceGraphic" dx="0" dy="0"\/>/g).length, 4)
+
+// 積墨：中性成因等於預設、無墨為 0、隨墨量單調不超過 1。
+assert.equal(FILTER_DEFAULTS.small.pooling, 0.25)
+assert.equal(pressTuning().small.pooling, FILTER_DEFAULTS.small.pooling)
+assert.equal(pressTuning({ ink: 0 }).small.pooling, 0)
+let previous = 0
+for (let step = 0; step <= 100; step++) {
+  const pooling = pressTuning({ ink: step / 50 }).small.pooling
+  assert(pooling >= previous && pooling <= 1)
+  previous = pooling
+}
+
+// 控制值 → 濃度的分段映射，.5 落在常用的 .7；0 整道不產生。
+const smallFilter = (pooling) => filtersMarkup('pool', { small: { pooling } }).match(/<filter id="pool-s"[^>]*>([\s\S]*?)<\/filter>/)[1]
+assert(!smallFilter(0).includes('poolBlur'))
+for (const [control, opacity] of [[0.25, 0.35], [0.5, 0.7], [0.75, 0.85], [1, 1]]) {
+  assert(smallFilter(control).includes(`result="poolInk"><feFuncA type="linear" slope="${opacity}"/>`))
+}
+assert(smallFilter(1).includes('<feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>'))
+
+console.log('PASS: 64 endpoint combinations, filter references, strength=0 identity, pooling mapping')

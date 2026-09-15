@@ -1,3 +1,4 @@
 node_modules
 .DS_Store
 scripts/.build-dist.mjs
+.claude

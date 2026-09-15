@@ -52,6 +52,7 @@ var tokensCss = (o) => {
 
 // src/filters.ts
 var SMALL = {
+  pooling: 0.25,
   grainFrequency: 1.1,
   displace: 0.55,
   warp: 0,
@@ -90,6 +91,7 @@ var SMALL = {
   pitRadius: 0
 };
 var TEXT = {
+  pooling: 0.25,
   grainFrequency: 0.88,
   displace: 0.65,
   warp: 0,
@@ -128,6 +130,7 @@ var TEXT = {
   pitRadius: 0
 };
 var HEADING = {
+  pooling: 0,
   grainFrequency: 0.6,
   displace: 0.65,
   warp: 0.4,
@@ -172,7 +175,7 @@ var LARGE = {
   rim: 0,
   deboss: 0,
   inkFrequency: 0.06,
-  inkFloor: 0.5,
+  inkFloor: 0.8,
   pinFrequency: 0.55,
   pinAmount: 1 / 12,
   voidFrequency: 0.35,
@@ -199,20 +202,22 @@ var LARGE = {
   warpSeed: 3,
   pitRadius: 1
 };
-var STEPS = 48;
-var discreteTable = (amount) => {
-  const ones = Math.max(0, Math.min(STEPS, Math.round(amount * STEPS)));
-  return Array.from({ length: STEPS }, (_, i) => i >= STEPS - ones ? 1 : 0).join(" ");
+var wearMask = (input, out, amount) => {
+  const depth = +(0.85 * (1 - Math.exp(-4 * Math.max(0, amount)))).toFixed(4);
+  return `  <feComponentTransfer in="${input}" result="${out}Shape"><feFuncA type="linear" slope="8" intercept="-4.2"/></feComponentTransfer>
+  <feComponentTransfer in="${out}Shape" result="${out}"><feFuncA type="linear" slope="${depth}"/></feComponentTransfer>
+`;
 };
 var clamp01 = (n) => Math.max(0, Math.min(1, n));
 var voidPass = (t, input, strength, interior) => {
-  const threshold = 1 - (1 - t.voidThreshold) * strength;
-  if (threshold >= 1) return { markup: "", out: input };
+  const threshold = clamp01(t.voidThreshold);
+  if (threshold >= 1 || strength <= 0) return { markup: "", out: input };
   const k = t.voidHardness;
   return {
     markup: `  <feTurbulence type="fractalNoise" baseFrequency="${t.voidFrequency}" numOctaves="${t.voidOctaves}" seed="${t.voidSeed}" result="vn"/>
   <feColorMatrix in="vn" type="luminanceToAlpha" result="vnl"/>
-  <feComponentTransfer in="vnl" result="vm"><feFuncA type="linear" slope="${k}" intercept="${+(-k * threshold).toFixed(3)}"/></feComponentTransfer>
+  <feComponentTransfer in="vnl" result="vmShape"><feFuncA type="linear" slope="${k}" intercept="${+(-k * threshold).toFixed(3)}"/></feComponentTransfer>
+  <feComponentTransfer in="vmShape" result="vm"><feFuncA type="linear" slope="${+(0.9 * strength / (strength + 0.2)).toFixed(3)}"/></feComponentTransfer>
   ${interior ? `<feComposite in="vm" in2="${interior}" operator="in" result="vmi"/>
   ` : ""}<feComposite in="${input}" in2="${interior ? "vmi" : "vm"}" operator="out" result="voided"/>
 `,
@@ -328,6 +333,20 @@ var squashPass = (t, core, halo, strength, out) => {
   <feComposite in="${core}" in2="squashed" operator="over" result="${out}"/>
 `;
 };
+var poolingPass = (amount, input) => {
+  if (amount <= 0) return { markup: "", out: input };
+  const control = clamp01(amount);
+  const opacity = control <= 0.5 ? control * 1.4 : 0.7 + (control - 0.5) * 0.6;
+  const k = KERNELS[3];
+  return {
+    markup: `  <feConvolveMatrix in="${input}" order="3" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="poolBlur"/>
+  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+  <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="${+opacity.toFixed(4)}"/></feComponentTransfer>
+  <feComposite in="${input}" in2="poolInk" operator="over" result="pooled"/>
+`,
+    out: "pooled"
+  };
+};
 var chipFilter = (id, t, strength) => {
   const displace = t.displace * strength;
   const dilate = t.dilate * strength;
@@ -338,7 +357,8 @@ var chipFilter = (id, t, strength) => {
   const band = edgeBand(t, base);
   const gap = voidPass(t, "chipped", strength, band.out ? "einner" : void 0);
   const squash = dilate > 0 ? squashPass(t, "rough", "grown", strength, "gain") : "";
-  const inked = inkPass(t, "hard", strength, "inked");
+  const pooled = poolingPass(t.pooling * strength, "hard");
+  const inked = inkPass(t, pooled.out, strength, "inked");
   const rim = rimPass(t.rim, inked.out, band.out ? "einner" : void 0, "rimmed");
   const fade = fadePass(t.fade, rim.out, "faded");
   const deboss = debossPass(t, "rough", fade.out, strength, "pressed");
@@ -350,43 +370,37 @@ ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequenc
   <feDisplacementMap in="${warped.out}" in2="fib" scale="${+displace.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
 ${grow}  <feTurbulence type="fractalNoise" baseFrequency="${t.chipFrequency}" numOctaves="${t.chipOctaves}" seed="${t.chipSeed}" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-  <feComponentTransfer in="motl" result="chip"><feFuncA type="discrete" tableValues="${discreteTable(clamp01(t.chipAmount * strength))}"/></feComponentTransfer>
-${band.markup}${band.out ? `  <feComposite in="chip" in2="${band.out}" operator="in" result="chipRim"/>
+${wearMask("motl", "chip", t.chipAmount * strength)}${band.markup}${band.out ? `  <feComposite in="chip" in2="${band.out}" operator="in" result="chipRim"/>
 ` : ""}  <feComposite in="${base}" in2="${band.out ? "chipRim" : "chip"}" operator="out" result="chipped"/>
 ${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? "b" : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`;
+${pooled.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`;
 };
 var inkFilter = (id, t, strength) => {
   const size2 = 100 + t.margin * 2;
-  const floor = clamp01(1 - (1 - t.inkFloor) * strength);
   const shaped = roundFilter(t, "shaped");
   const warped = warpPass(t, shaped.out, strength);
-  const band = edgeBand(t, "uneven");
+  const band = edgeBand(t, "rough");
   const gap = voidPass(t, "chipped", strength, band.out ? "einner" : void 0);
-  const rim = rimPass(t.rim, "hard", band.out ? "einner" : void 0, "rimmed");
+  const inked = inkPass(t, "hard", strength, "inked");
+  const rim = rimPass(t.rim, inked.out, band.out ? "einner" : void 0, "rimmed");
   const fade = fadePass(t.fade, rim.out, "faded");
   const deboss = debossPass(t, "rough", fade.out, strength, "pressed");
   return `
 <filter id="${id}" x="-${t.margin}%" y="-${t.margin}%" width="${size2}%" height="${size2}%" color-interpolation-filters="sRGB">
 ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequency="${t.grainFrequency}" numOctaves="${t.grainOctaves}" seed="${t.seed}" result="fib"/>
   <feDisplacementMap in="${warped.out}" in2="fib" scale="${+(t.displace * strength).toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-${densityMask(t, floor, "inkmask")}  <feComposite in="rough" in2="inkmask" operator="in" result="uneven"/>
   <feTurbulence type="fractalNoise" baseFrequency="${t.pinFrequency}" numOctaves="${t.pinOctaves}" seed="${t.pinSeed}" result="pin"/>
   <feColorMatrix in="pin" type="luminanceToAlpha" result="pinl"/>
-  <feComponentTransfer in="pinl" result="pinmask"><feFuncA type="discrete" tableValues="${discreteTable(clamp01(t.pinAmount * strength))}"/></feComponentTransfer>
-${band.markup}${band.out ? `  <feComposite in="pinmask" in2="${band.out}" operator="in" result="pinRim"/>
-` : ""}  <feComposite in="uneven" in2="${band.out ? "pinRim" : "pinmask"}" operator="out" result="chipped"/>
+${wearMask("pinl", "pinmask", t.pinAmount * strength)}${band.markup}${band.out ? `  <feComposite in="pinmask" in2="${band.out}" operator="in" result="pinRim"/>
+` : ""}  <feComposite in="rough" in2="${band.out ? "pinRim" : "pinmask"}" operator="out" result="chipped"/>
 ${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? "b" : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${rim.markup}${fade.markup}${deboss.markup}</filter>`;
+${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`;
 };
 var FILTER_VARIANTS = {
   /** 新字新墨，幾乎不破。小字級的內文或介面用。 */
   clean: { strength: 0.35 },
   /**
    * 吃墨：滾筒上墨太多，筆畫脹開糊在一起，但不太破。
-   *
-   * 沒有反方向的「破更兇」那一套 —— 實測 strength 1.15 跟預設幾乎分不出來、
-   * 1.3 就已經難看，中間沒有可用區間。預設值本身就接近破損的上限了。
    */
   inky: {
     small: { dilate: 0.2, chipAmount: 0.04, voidThreshold: 0.9, contrast: 3.4 },
@@ -397,7 +411,10 @@ var FILTER_VARIANTS = {
 };
 var VARIANT_NAMES = Object.keys(FILTER_VARIANTS);
 var oneSet = (idPrefix, tuning) => {
-  const strength = tuning.strength ?? 1;
+  const strength = Math.max(0, tuning.strength ?? 1);
+  if (strength === 0) {
+    return ["s", "t", "d", "x"].map((tier) => `<filter id="${idPrefix}-${tier}"><feOffset in="SourceGraphic" dx="0" dy="0"/></filter>`).join("\n");
+  }
   return [
     chipFilter(`${idPrefix}-s`, { ...SMALL, ...tuning.small }, strength),
     chipFilter(`${idPrefix}-t`, { ...TEXT, ...tuning.text }, strength),
@@ -687,6 +704,8 @@ var chip = (p, d, fill) => ({
   // 拿滑桿掃過去會在 0.24→0.27 之間突然粗一圈，而且門檻隨螢幕的 DPR 跑。
   // 固定值不會跳，所以留著沒關係；「墨往外擠」改由墨暈加拉硬去做。
   dilate: d.dilate,
+  // 小字的窄縫先黏合；墨少時退掉填縫，不靠削除原有筆畫變細。
+  pooling: clamp(d.pooling * ramp(inkEqOf(p), 0, 1, 1.65) * ramp(p.absorbency, 0.4, 1, 1.15), 0, 1),
   // 暈圈的不規則是印壓的事：壓得愈重，被擠出去的墨愈多，邊緣愈不受字面控制。
   // 墨量不進來 —— 墨多而壓力正常，多出來的墨是均勻地胖，不是擠出去的。
   squash: clamp(d.squash * ramp(p.pressure, 0.3, 1, 1.8), 0, 4),
