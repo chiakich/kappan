@@ -117,7 +117,7 @@ var TEXT = {
   chipOctaves: 4,
   seed: 9,
   chipSeed: 27,
-  inkOctaves: 1,
+  inkOctaves: 2,
   inkSeed: 23,
   margin: 16,
   edgeThreshold: 0.8,
@@ -154,7 +154,7 @@ var HEADING = {
   chipOctaves: 4,
   seed: 13,
   chipSeed: 19,
-  inkOctaves: 1,
+  inkOctaves: 2,
   inkSeed: 23,
   margin: 26,
   edgeThreshold: 0.8,
@@ -294,14 +294,17 @@ var fadePass = (fade, input, out) => fade >= 1 ? { markup: "", out: input } : {
 `,
   out
 };
+var TOOTH = 0.55;
 var densityMask = (t, floor, out) => {
   const K = 3.2;
-  const at = (x) => +(floor + (1 - floor) * x).toFixed(3);
-  const table = [at(0), at(0.3), at(0.9), 1, 1].join(" ");
+  const thin = +(1 - 1.35 * (1 - floor)).toFixed(3);
   return `  <feTurbulence type="fractalNoise" baseFrequency="${t.inkFrequency}" numOctaves="${t.inkOctaves}" seed="${t.inkSeed}" result="${out}N"/>
   <feColorMatrix in="${out}N" type="luminanceToAlpha" result="${out}L"/>
   <feComponentTransfer in="${out}L" result="${out}S"><feFuncA type="linear" slope="${K}" intercept="${+(0.5 - 0.5 * K).toFixed(3)}"/></feComponentTransfer>
-  <feComponentTransfer in="${out}S" result="${out}"><feFuncA type="table" tableValues="${table}"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="${TOOTH}" numOctaves="2" seed="${t.inkSeed + 8}" result="${out}T"/>
+  <feColorMatrix in="${out}T" type="luminanceToAlpha" result="${out}G"/>
+  <feComposite in="${out}S" in2="${out}G" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="${out}C"/>
+  <feComponentTransfer in="${out}C" result="${out}"><feFuncA type="table" tableValues="${Math.max(0, thin)} 1"/></feComponentTransfer>
 `;
 };
 var inkPass = (t, input, strength, out) => {

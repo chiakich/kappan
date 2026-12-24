@@ -125,7 +125,7 @@ mount({ paper: '#fff', texture: 0.15, lean: 0.1, weight: 0.6, filters })
 pressTuning({ ink: 0.85, pressure: 0.9, roughness: 1.15, absorbency: 1.25, wear: 1.3, unevenness: 1.6 })
 ```
 
-`chipAmount` 與 `pinAmount` 現在是缺墨的**深度**而不是面積比例，缺口位置固定、只變淡不整片消失；舊的自訂值外觀會變。缺塊也保留一點底墨，濃淡場改排在擠墨之後，`inkFloor` 不會再被抹平。`strength: 0` 輸出原字形，非零時圓角、墨緣與 fade 不受強度影響。
+`chipAmount` 與 `pinAmount` 現在是缺墨的**深度**而不是面積比例，缺口位置固定、只變淡不整片消失；舊的自訂值外觀會變。缺塊也保留一點底墨，濃淡場改排在擠墨之後，`inkFloor` 不會再被抹平。淡斑是細碎的漏白，不是一片灰；`inkFloor` 是漏白處剩下的墨。`strength: 0` 輸出原字形，非零時圓角、墨緣與 fade 不受強度影響。
 
 `dilate`、`bleed`、`contrast`、`threshold` 已經拿掉，改用 `gain`（微米）與 `feather`。它們以前一起決定胖瘦，墨一多就把模糊的外圈全推成實心。自訂過這四個欄位的要改寫，`pressTuning` 的用法不變。
 

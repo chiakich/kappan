@@ -57,10 +57,13 @@
   <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-1"/></feComponentTransfer>
   <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
   <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="1" seed="23" result="cinkmaskN"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.58 0.706 0.958 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.433 1"/></feComponentTransfer>
   <feComposite in="pooled" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
@@ -93,10 +96,13 @@
   <feTurbulence type="fractalNoise" baseFrequency="0.14" numOctaves="2" seed="37" result="sq"/>
   <feDisplacementMap in="spread" in2="sq" scale="0.8" xChannelSelector="R" yChannelSelector="G" result="squashed"/>
   <feComposite in="voided" in2="squashed" operator="over" result="hard"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="1" seed="23" result="cinkmaskN"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.55 0.685 0.955 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.393 1"/></feComponentTransfer>
   <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
   <feMorphology in="rough" operator="dilate" radius="1" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>
@@ -140,7 +146,10 @@
   <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.55 0.685 0.955 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.393 1"/></feComponentTransfer>
   <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
   <feMorphology in="rough" operator="dilate" radius="1" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>
@@ -212,10 +221,13 @@
   <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-1"/></feComponentTransfer>
   <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.1225"/></feComponentTransfer>
   <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="1" seed="23" result="cinkmaskN"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.853 0.897 0.985 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.802 1"/></feComponentTransfer>
   <feComposite in="pooled" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
@@ -248,10 +260,13 @@
   <feTurbulence type="fractalNoise" baseFrequency="0.14" numOctaves="2" seed="37" result="sq"/>
   <feDisplacementMap in="spread" in2="sq" scale="0.28" xChannelSelector="R" yChannelSelector="G" result="squashed"/>
   <feComposite in="voided" in2="squashed" operator="over" result="hard"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="1" seed="23" result="cinkmaskN"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.843 0.89 0.984 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.787 1"/></feComponentTransfer>
   <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
   <feMorphology in="rough" operator="dilate" radius="1" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>
@@ -295,7 +310,10 @@
   <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.843 0.89 0.984 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.787 1"/></feComponentTransfer>
   <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
   <feMorphology in="rough" operator="dilate" radius="1" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>
@@ -367,10 +385,13 @@
   <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-1"/></feComponentTransfer>
   <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="0.63"/></feComponentTransfer>
   <feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="1" seed="23" result="cinkmaskN"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.58 0.706 0.958 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.433 1"/></feComponentTransfer>
   <feComposite in="pooled" in2="cinkmask" operator="in" result="inked"/>
 </filter>
 
@@ -403,10 +424,13 @@
   <feTurbulence type="fractalNoise" baseFrequency="0.14" numOctaves="2" seed="37" result="sq"/>
   <feDisplacementMap in="spread" in2="sq" scale="0.8" xChannelSelector="R" yChannelSelector="G" result="squashed"/>
   <feComposite in="voided" in2="squashed" operator="over" result="hard"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="1" seed="23" result="cinkmaskN"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.55 0.685 0.955 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.393 1"/></feComponentTransfer>
   <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
   <feMorphology in="rough" operator="dilate" radius="1" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>
@@ -450,7 +474,10 @@
   <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="23" result="cinkmaskN"/>
   <feColorMatrix in="cinkmaskN" type="luminanceToAlpha" result="cinkmaskL"/>
   <feComponentTransfer in="cinkmaskL" result="cinkmaskS"><feFuncA type="linear" slope="3.2" intercept="-1.1"/></feComponentTransfer>
-  <feComponentTransfer in="cinkmaskS" result="cinkmask"><feFuncA type="table" tableValues="0.78 0.846 0.978 1 1"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="31" result="cinkmaskT"/>
+  <feColorMatrix in="cinkmaskT" type="luminanceToAlpha" result="cinkmaskG"/>
+  <feComposite in="cinkmaskS" in2="cinkmaskG" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="cinkmaskC"/>
+  <feComponentTransfer in="cinkmaskC" result="cinkmask"><feFuncA type="table" tableValues="0.703 1"/></feComponentTransfer>
   <feComposite in="hard" in2="cinkmask" operator="in" result="inked"/>
   <feMorphology in="rough" operator="dilate" radius="1" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>

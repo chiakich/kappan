@@ -225,7 +225,7 @@ const TEXT: ChipSpec = {
   voidFrequency: 0.35, voidThreshold: 0.6, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: false as BleedKernel, roundThreshold: 0.41,
   chipEdge: 3, fade: 1, inkFrequency: 0.065, inkFloor: 0.58,
-  grainOctaves: 3, chipOctaves: 4, seed: 9, chipSeed: 27, inkOctaves: 1, inkSeed: 23, margin: 16, edgeThreshold: 0.8,
+  grainOctaves: 3, chipOctaves: 4, seed: 9, chipSeed: 27, inkOctaves: 2, inkSeed: 23, margin: 16, edgeThreshold: 0.8,
   warpFrequency: 0.03, warpSeed: 3, squashFrequency: 0.14, squashSeed: 37, pitRadius: 0,
 }
 // -d 這組是拿日星鑄字行貳號宋體的實印照片並排、在二號字上調出來的：積墨門檻 .48 接近純圓角
@@ -238,7 +238,7 @@ const HEADING: ChipSpec = {
   voidFrequency: 0.35, voidThreshold: 0.645, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: 3 as BleedKernel, roundThreshold: 0.48,
   chipEdge: 5, fade: 1, inkFrequency: 0.08, inkFloor: 0.55,
-  grainOctaves: 3, chipOctaves: 4, seed: 13, chipSeed: 19, inkOctaves: 1, inkSeed: 23, margin: 26, edgeThreshold: 0.8,
+  grainOctaves: 3, chipOctaves: 4, seed: 13, chipSeed: 19, inkOctaves: 2, inkSeed: 23, margin: 26, edgeThreshold: 0.8,
   warpFrequency: 0.03, warpSeed: 3, squashFrequency: 0.14, squashSeed: 37, pitRadius: 1,
 }
 // -x 對著實印照片在初號上調過：位移放到 1.2；floor 對齊照片裡「最乾的區域」的濃度。
@@ -447,16 +447,14 @@ const fadePass = (fade: number, input: string, out: string) =>
         out,
       }
 
+/** 紙面高低的尺度，跟字級無關。 */
+const TOOTH = 0.55
+
 /**
- * 濃淡場。fractalNoise 取亮度後擠在 0.5 附近，先以 0.5 為中心拉開 3.2 倍再查表。
+ * 濃淡場。乾斑不是一層平滑的灰：薄墨只沾到紙的高處，低處漏白，所以近看是顆粒。
  *
- * 拉開後的中位數剛好落在表的中央欄，所以中央欄決定「墨心」：設 .9 —— 一半的像素
- * 幾乎全黑。實印的墨心就是全黑的，灰的是缺墨的地方，不是到處都灰；以前中央欄 .65，
- * 印出來整版偏灰、筆畫像墊了一層紗。前兩欄往下沉到 floor：最乾的四分之一面積剩
- * 五成上下的墨，成斑塊狀 —— 照片裡「一條橫筆一半飽一半乾」靠的就是黑心與乾斑的對比。
- *
- * 疊代 1：加一個 octave 就是加一層細粒的靜態噪點，那正是「像濾鏡不像墨」的來源；
- * 單 octave 的 fractalNoise 是平滑的起伏，才是墨流的斑塊。波長因此要再拉長一點補平滑度。
+ * 低頻噪點只決定「哪裡乾」，再加上一張細噪點（紙面的高低）過門檻：墨夠的地方門檻
+ * 壓不下去，維持全黑；愈乾漏白愈密。floor 是漏白處剩下的墨，不是整片的濃度。
  */
 const densityMask = (
   t: { inkFrequency: number; inkOctaves: number; inkSeed: number },
@@ -464,12 +462,15 @@ const densityMask = (
   out: string
 ) => {
   const K = 3.2
-  const at = (x: number) => +(floor + (1 - floor) * x).toFixed(3)
-  const table = [at(0), at(0.3), at(0.9), 1, 1].join(' ')
+  // 顆粒只占一部分面積，漏白處要比 floor 再淡一點，整體墨量才跟得上 floor。
+  const thin = +(1 - 1.35 * (1 - floor)).toFixed(3)
   return `  <feTurbulence type="fractalNoise" baseFrequency="${t.inkFrequency}" numOctaves="${t.inkOctaves}" seed="${t.inkSeed}" result="${out}N"/>
   <feColorMatrix in="${out}N" type="luminanceToAlpha" result="${out}L"/>
   <feComponentTransfer in="${out}L" result="${out}S"><feFuncA type="linear" slope="${K}" intercept="${+(0.5 - 0.5 * K).toFixed(3)}"/></feComponentTransfer>
-  <feComponentTransfer in="${out}S" result="${out}"><feFuncA type="table" tableValues="${table}"/></feComponentTransfer>
+  <feTurbulence type="fractalNoise" baseFrequency="${TOOTH}" numOctaves="2" seed="${t.inkSeed + 8}" result="${out}T"/>
+  <feColorMatrix in="${out}T" type="luminanceToAlpha" result="${out}G"/>
+  <feComposite in="${out}S" in2="${out}G" operator="arithmetic" k2="1.6" k3="5" k4="-1.6" result="${out}C"/>
+  <feComponentTransfer in="${out}C" result="${out}"><feFuncA type="table" tableValues="${Math.max(0, thin)} 1"/></feComponentTransfer>
 `
 }
 
