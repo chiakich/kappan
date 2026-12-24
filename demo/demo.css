@@ -15,6 +15,8 @@
 
 body { margin: 0; min-height: 100vh; }
 main { position: relative; max-width: 900px; margin: 0 auto; padding: 72px 24px 96px; }
+/* 不讓 main 自成一層：它成了堆疊脈絡，#paper 的 z-index 就爬不出來，整頁的紙紋會在編輯區上多疊一次。 */
+body.lp-paper > main { z-index: auto; }
 
 /* ── 扉頁 ─────────────────────────────────────────── */
 header { text-align: center; margin-bottom: 56px; }

@@ -67,13 +67,6 @@ const layout = (spec) => {
   body.className = spec.className
   body.style.cssText = `white-space:pre-wrap;letter-spacing:${spec.letterSpacing};filter:none`
   body.innerHTML = redactedHtml(spec.text, spec.barUnit ?? 14)
-  // 每顆字都變 inline-block，量出來的框才是整個字身（行高那麼高），中心就是字腔中心。
-  // 對版面沒影響：inline-block 的基線就是它裡面那行字的基線。
-  // 換行與空白不能包：換行一旦進了 inline-block，就只會在那個小盒子裡面折，外面的行不會斷。
-  for (const ch of body.querySelectorAll('.lp-ch')) {
-    if (!ch.classList.contains('bar') && !(ch.textContent ?? '').trim()) ch.replaceWith(ch.textContent ?? '')
-    else ch.style.display = 'inline-block'
-  }
   wrap.append(body)
   stage.append(wrap)
   document.body.append(stage)
@@ -109,9 +102,8 @@ const layout = (spec) => {
     // 旋轉從矩陣拿；位移已經含在 rect 裡（rect 是變形後的外框，繞中心轉外框中心不動）。
     const m = cs.transform === 'none' ? null : new DOMMatrix(cs.transform)
     const angle = m ? (Math.atan2(m.b, m.a) * 180) / Math.PI : 0
-    // 濃淡是 color 的 alpha；加粗是位移的 text-shadow，換成描邊粗細。模糊那道只是微陰影，不管。
-    const bold = shadows(cs.textShadow).reduce((acc, s) => Math.max(acc, Math.hypot(s.dx, s.dy)), 0)
-    glyphs.push({ kind: 'char', ch, cx, cy, angle, alpha: alphaOf(cs.color), bold, size: cs.fontSize })
+    // 濃淡是 color 的 alpha。text-shadow 每一道都要：位移的是加粗，模糊的那道在淡字底下補墨。
+    glyphs.push({ kind: 'char', ch, cj: span.classList.contains('cj'), cx, cy, angle, alpha: alphaOf(cs.color), shadows: shadows(cs.textShadow), size: cs.fontSize })
   }
   const font = { size: bodyStyle.fontSize, weight: bodyStyle.fontWeight }
   stage.remove()
@@ -141,6 +133,9 @@ const paperMarkup = (W, H, paper, texture) => `
 const grainMarkup = (W, H, texture) =>
   `<rect width="${W}" height="${H}" filter="url(#pp-grain)" opacity="${n(0.211 * texture)}" style="mix-blend-mode:multiply"/>`
 
+/** 直排時要轉向的全形標點。 */
+const SIDEWAYS = /[（）「」『』【】〈〉《》〔〕［］｛｝—–…‥～〜ー]/
+
 /**
  * 組出一張紙的 SVG 字串。
  * spec: { text, className, letterSpacing, vertical, vars, filters, fonts, innerWidth, innerHeight, pad, density, transparent }
@@ -155,28 +150,47 @@ export const sheetSvg = async (spec) => {
   const texture = Number(spec.vars['--texture']) || 0
   const tier = tierOf(spec.className)
 
-  const text = glyphs
-    .map((g) => {
-      if (g.kind === 'bar') return `<rect x="${n(px + g.x)}" y="${n(py + g.y)}" width="${n(g.w)}" height="${n(g.h)}" rx="1"/>`
-      const attrs = [
-        `transform="translate(${n(px + g.cx)} ${n(py + g.cy)})${g.angle ? ` rotate(${n(g.angle)})` : ''}"`,
-        g.alpha < 1 ? `fill-opacity="${n(g.alpha)}"` : '',
-        g.bold ? `stroke="${ink}" stroke-width="${n(g.bold)}" stroke-linejoin="round" paint-order="stroke"` : '',
-        g.size !== font.size ? `font-size="${g.size}"` : '',
-      ]
-        .filter(Boolean)
-        .join(' ')
-      return `<text ${attrs}>${esc(g.ch)}</text>`
-    })
-    .join('\n')
+  const em = Number.parseFloat(font.size)
+  // Safari 的 SVG 直排不會換直排字形，位置也不對：那邊一律橫著寫，括號與西文自己轉 90 度。
+  const handSet = spec.vertical && navigator.vendor.startsWith('Apple')
+  const setting = (g) => {
+    if (!handSet) return ''
+    const turn = !g.cj || SIDEWAYS.test(g.ch) ? ' rotate(90)' : ''
+    // 橫排的 central 比直排的字身中心低約 .06 字身。
+    return g.cj ? `${turn} translate(0 ${n(-0.06 * em)})` : turn
+  }
+  const glyph = (g, alpha, dx = 0, dy = 0) => {
+    const attrs = [
+      `transform="translate(${n(px + g.cx)} ${n(py + g.cy)})${g.angle ? ` rotate(${n(g.angle)})` : ''}${dx || dy ? ` translate(${n(dx)} ${n(dy)})` : ''}${setting(g)}"`,
+      alpha < 1 ? `fill-opacity="${n(alpha)}"` : '',
+      g.size !== font.size ? `font-size="${g.size}"` : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    return `<text ${attrs}>${esc(g.ch)}</text>`
+  }
+  // 陰影照模糊半徑分組，一組共用一支模糊濾鏡，墊在所有字底下。
+  const byBlur = new Map()
+  for (const g of glyphs)
+    for (const s of g.shadows ?? []) byBlur.set(s.blur, `${byBlur.get(s.blur) ?? ''}${glyph(g, alphaOf(s.color), s.dx, s.dy)}\n`)
+  const blurs = [...byBlur.keys()].filter(Boolean)
+  const text = [
+    ...[...byBlur].map(([blur, markup]) => (blur ? `<g filter="url(#sh-${blurs.indexOf(blur)})">\n${markup}</g>` : markup)),
+    ...glyphs.map((g) =>
+      g.kind === 'bar'
+        ? `<rect x="${n(px + g.x)}" y="${n(py + g.y)}" width="${n(g.w)}" height="${n(g.h)}" rx="1"/>`
+        : glyph(g, g.alpha)
+    ),
+  ].join('\n')
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <style><![CDATA[
 ${await fontFaceCss(spec.fonts)}
-text { font-family: ${spec.vars['--type']}; font-size: ${font.size}; font-weight: ${font.weight}; text-anchor: middle; dominant-baseline: central; ${spec.vertical ? 'writing-mode: vertical-rl;' : ''} }
+text { font-family: ${spec.vars['--type']}; font-size: ${font.size}; font-weight: ${font.weight}; text-anchor: middle; ${spec.vertical && !handSet ? 'writing-mode: vertical-rl;' : 'dominant-baseline: central;'} ${spec.className.includes('lp-rtl') ? 'direction: rtl; unicode-bidi: bidi-override;' : ''} }
 ]]></style>
 <defs>
 ${filtersMarkup('lp', spec.filters, false, spec.density)}
+${blurs.map((b, i) => `<filter id="sh-${i}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${b / 2}"/></filter>`).join('\n')}
 </defs>
 ${spec.transparent ? '' : paperMarkup(W, H, spec.vars['--paper'], texture)}
 <g fill="${ink}" filter="url(#lp-${tier})">
@@ -189,7 +203,9 @@ ${spec.transparent ? '' : grainMarkup(W, H, texture)}
 
 /** SVG 字串 → canvas。scale 是輸出的倍率，濾鏡的噪點在 CSS 像素上算，放大不會變粗。 */
 export const rasterize = async (svg, width, height, scale = 2) => {
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
+  // Safari 照 SVG 宣告的尺寸算濾鏡，之後再放大只是把糊的拉大，所以宣告尺寸先放大到輸出尺寸。
+  const sized = svg.replace(/width="[\d.]+" height="[\d.]+"/, `width="${width * scale}" height="${height * scale}"`)
+  const url = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml;charset=utf-8' }))
   try {
     const img = new Image()
     img.src = url
