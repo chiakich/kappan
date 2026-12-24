@@ -87,10 +87,10 @@ editorFilters.setAttribute('height', '0')
 editorFilters.setAttribute('aria-hidden', 'true')
 editorFilters.setAttribute('style', 'position:absolute')
 document.head.append(editorFilters)
-for (const t of ['s', 't', 'd', 'x']) sheet.style.setProperty(`--lp-${t}`, `url(#${EDITOR_PREFIX}-${t})`)
 
 let textureTouched = false
 let raf = 0
+let filterRun = 0
 // ?tune 模式會掛一個函式進來，在成因算完之後直接改寫某一級的參數。
 let tuneOverride = null
 const currentFilters = () => {
@@ -104,7 +104,10 @@ const remount = () => {
   raf = requestAnimationFrame(() => {
     const press = readPress()
     const filters = currentFilters()
-    editorFilters.innerHTML = filtersMarkup(EDITOR_PREFIX, filters, false, window.devicePixelRatio || 2)
+    // Safari 只換 <filter> 的內容不會重畫，id 也要跟著換。
+    const prefix = `${EDITOR_PREFIX}${++filterRun}`
+    editorFilters.innerHTML = filtersMarkup(prefix, filters, false, window.devicePixelRatio || 2)
+    for (const tier of ['s', 't', 'd', 'x']) sheet.style.setProperty(`--lp-${tier}`, `url(#${prefix}-${tier})`)
     // 紙粗糙的話紙紋本身也該濃一點 —— 那是同一張紙。使用者拉過之後就以他的為準。
     if (!textureTouched) $('texture').value = pressTexture(press).toFixed(2)
     const t = filters.text

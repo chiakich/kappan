@@ -72,4 +72,7 @@ for (const density of [1, 1.5, 2, 3]) {
 }
 assert.notEqual(filtersMarkup('d', {}, false, 1), filtersMarkup('d', {}, false, 3))
 
+// 圓角的門檻要跟著字的濃度走，固定門檻會把墨沾得少的字整顆切掉。
+assert.match(filtersMarkup('r'), /in="rb" in2="roundTone" operator="arithmetic" k1="0" k2="[\d.]+" k3="-[\d.]+" k4="0"/)
+
 console.log('PASS: 64 endpoint combinations, filter references, strength=0 identity, pooling mapping, ink gain, starvation, density')

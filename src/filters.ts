@@ -387,12 +387,16 @@ ${wobble}  <feComposite in="${input}" in2="${scale > 0 ? 'squashed' : 'spread'}"
  *
  * 要在內文級數也吃圓角的話，門檻得壓到 .2 上下才留得住次像素的橫畫，但那時整體會胖
  * 一大圈，就不叫圓角叫積墨了。-x 一樣關掉，理由相反：初號 42pt 上的一像素看不出來。
+ *
+ * 門檻乘上這顆字自己的濃度（roundTone）：墨沾得少的字是半透明的，用固定門檻會整顆被切掉。
  */
 const roundFilter = (t: { round: BleedKernel; roundThreshold: number }, density: number, out: string) => {
   if (!t.round) return { markup: '', out: 'SourceGraphic' }
   const K = 60
   return {
-    markup: `${convolve('SourceGraphic', kernelOf(WIDTH[t.round], density), 'rb')}  <feComponentTransfer in="rb" result="${out}"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.roundThreshold).toFixed(2)}"/></feComponentTransfer>\n`,
+    markup: `${convolve('SourceGraphic', kernelOf(WIDTH[t.round], density), 'rb')}  <feMorphology in="SourceGraphic" operator="dilate" radius="1" result="roundTone"/>
+  <feComposite in="rb" in2="roundTone" operator="arithmetic" k1="0" k2="${K}" k3="${+(-K * t.roundThreshold).toFixed(2)}" k4="0" result="roundMask"/>
+  <feComposite in="roundTone" in2="roundMask" operator="in" result="${out}"/>\n`,
     out,
   }
 }

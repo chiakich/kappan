@@ -262,7 +262,9 @@ var roundFilter = (t, density, out) => {
   if (!t.round) return { markup: "", out: "SourceGraphic" };
   const K = 60;
   return {
-    markup: `${convolve("SourceGraphic", kernelOf(WIDTH[t.round], density), "rb")}  <feComponentTransfer in="rb" result="${out}"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.roundThreshold).toFixed(2)}"/></feComponentTransfer>
+    markup: `${convolve("SourceGraphic", kernelOf(WIDTH[t.round], density), "rb")}  <feMorphology in="SourceGraphic" operator="dilate" radius="1" result="roundTone"/>
+  <feComposite in="rb" in2="roundTone" operator="arithmetic" k1="0" k2="${K}" k3="${+(-K * t.roundThreshold).toFixed(2)}" k4="0" result="roundMask"/>
+  <feComposite in="roundTone" in2="roundMask" operator="in" result="${out}"/>
 `,
     out
   };
