@@ -42,4 +42,34 @@ for (const [control, opacity] of [[0.25, 0.35], [0.5, 0.7], [0.75, 0.85], [1, 1]
 }
 assert(smallFilter(1).includes('<feComposite in="hard" in2="poolInk" operator="over" result="pooled"/>'))
 
-console.log('PASS: 64 endpoint combinations, filter references, strength=0 identity, pooling mapping')
+// 擠墨：四級同值，換字號不會變胖；隨墨量單調；墨少壓重不溢墨。
+const TIERS = ['small', 'text', 'heading', 'large']
+const gainOf = (press) => {
+  const t = pressTuning(press)
+  for (const k of TIERS) assert.equal(t[k].gain, t.small.gain)
+  return t.small.gain
+}
+assert.equal(gainOf({}), FILTER_DEFAULTS.small.gain)
+let last = -1
+for (let step = 0; step <= 100; step++) {
+  const gain = gainOf({ ink: step / 50 })
+  assert(gain >= last && gain < 160)
+  last = gain
+}
+assert(gainOf({ ink: 0.5, pressure: 2 }) < gainOf({}))
+assert(gainOf({ ink: 2, pressure: 2 }) > gainOf({ ink: 2 }))
+
+// 光滑紙輕壓只偏淡、不多出白點；粗紙輕壓才出。
+const voidOf = (press) => pressTuning(press).text.voidThreshold
+assert(voidOf({ pressure: 0.6, roughness: 0 }) >= voidOf({}))
+assert(voidOf({ pressure: 0.6, roughness: 2 }) < voidOf({}))
+assert(pressTuning({ pressure: 0.6, roughness: 0 }).text.fade < 1)
+
+// 核心跟著密度換，字外全透明處不能被抬起來。
+for (const density of [1, 1.5, 2, 3]) {
+  const svg = filtersMarkup('d', pressTuning({ ink: 2, pressure: 2, absorbency: 2 }), false, density)
+  for (const [, cut] of svg.matchAll(/result="spread"><feFuncA type="linear" slope="[\d.]+" intercept="([-\d.e]+)"/g)) assert(Number(cut) <= 0)
+}
+assert.notEqual(filtersMarkup('d', {}, false, 1), filtersMarkup('d', {}, false, 3))
+
+console.log('PASS: 64 endpoint combinations, filter references, strength=0 identity, pooling mapping, ink gain, starvation, density')

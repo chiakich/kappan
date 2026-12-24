@@ -4,7 +4,7 @@ import { FILTER_DEFAULTS, type BleedKernel, type ChipTuning, type FilterTuning, 
  * 用印刷的成因當參數，而不是用濾鏡的參數。
  *
  * 底下那七十幾個欄位是實作，沒有人想設 chipFrequency；大家想設的是「紙粗一點」。
- * 一個成因會同時牽動好幾道濾鏡 —— 上墨量一動，缺塊、拉硬、墨暈都得跟著改，
+ * 一個成因會同時牽動好幾道濾鏡 —— 上墨量一動，擠墨、積墨、濃淡都得跟著改，
  * 因為墨多本來就同時讓筆畫變胖、少缺、邊緣更實。那個對應關係就是這個檔案。
  *
  * 六個成因全設 1 時，每一級都精確落回自己的預設值。所以這是預設值的延伸，
@@ -12,9 +12,9 @@ import { FILTER_DEFAULTS, type BleedKernel, type ChipTuning, type FilterTuning, 
  */
 
 export interface Press {
-  /** 上墨量。少了筆畫會斷，多了糊成一團。 */
+  /** 上墨量。少了發灰，多了筆畫變胖、小字的字腔先填滿。 */
   ink: number
-  /** 壓力。輕了印不滿，重了墨被擠出邊緣。 */
+  /** 壓力。輕了印不滿（粗紙出白點、光滑紙偏淡），重了墨被擠到邊緣。 */
   pressure: number
   /**
    * 紙面粗糙。管邊緣被纖維推歪、整條筆畫彎曲、印不滿的鹽粒、壓痕的坑壁，還有紙紋。
@@ -22,8 +22,8 @@ export interface Press {
    */
   roughness: number
   /**
-   * 紙的吸墨。管墨暈。跟粗糙是兩個不同的紙性：塗佈紙兩者都低、手工紙兩者都高，
-   * 新聞紙是平的但很吸墨。0 不暈，2 暈到 5×5。
+   * 紙的吸墨。管墨緣散不散，也決定有多少墨留在表面可以被擠走。跟粗糙是兩個不同的紙性：塗佈紙兩者都低、手工紙兩者都高，
+   * 新聞紙是平的但很吸墨。0 邊緣俐落，2 明顯散開。
    */
   absorbency: number
   /** 字面磨損。新字 0，崩角的舊字 2。 */
@@ -52,63 +52,70 @@ const ramp = (v: number, at0: number, at1: number, at2: number) =>
   v <= 1 ? at0 + (at1 - at0) * v : at1 + (at2 - at1) * (v - 1)
 
 /**
- * 印不滿的程度。這一個量餵給「缺塊」那道濾鏡，而缺塊模擬的是行話講的
- * saltiness —— 壓力不足時墨到不了紙纖維的凹谷，影像就破成鹽粒狀。
+ * 墨怎麼從字面到紙上。照 Walker–Fetsko 轉印式的結構算，數字以中性為基準取比例：
  *
- * 所以它的成因是「壓力不足 × 紙的粗糙」。文獻講得很明確：深色印在棉紙上最鹽，
- * 淺色印在光滑紙上幾乎不鹽 —— 強度由紙決定，尺度是紙纖維的尺度（所以
- * voidFrequency 用絕對值是對的，那本來就不該跟著字級縮放）。
+ *   contact   字面碰得到多少紙。壓力推高、紙粗與字面磨低拉低。
+ *   fixed     碰到之後先被紙抓住的墨，吸墨的紙抓得多。
+ *   free      抓不完、還留在表面會流動的墨 —— 能被擠出去的只有這一份。
  *
- * 上墨量刻意不在裡面。缺墨在真實印刷裡的表現是「弱、灰、patchy」，補墨就好；
- * 沒有任何一種缺陷是「缺墨把筆畫打出洞」。以前缺墨在這裡佔最大權重 0.5，
- * 結果小字被一個根本不該觸發它的成因打碎 —— 缺墨改走 inkedOf，那才是「淡」。
+ * 墨與壓力是相乘的：墨少壓重沒有東西可擠，印出來又細又清楚；兩個都過頭才會溢。
+ * 以前兩者各自驅動一組係數，「墨少壓重」會被算成偏胖。
+ *
+ * 膜厚單位約是微米；常數是照公式的一般範圍選的，不是量某一台機器得來的。
+ */
+const FILM = 2
+const SPLIT = 0.45
+const filmOf = (p: Press) => {
+  const x = FILM * p.ink
+  const hold = ramp(p.absorbency, 0.45, 0.7, 1)
+  const fixed = hold * (1 - Math.exp(-x / hold))
+  const free = SPLIT * Math.max(0, x - fixed)
+  const smooth = ramp(p.roughness, 1.8, 1, 0.68)
+  const worn = 1 - Math.max(0, p.wear - 1) * 0.15
+  // 墨多會流進紙的凹谷，所以只算多的那一邊；墨少不打洞，見 starveOf。
+  const reach = 1.9 * p.pressure * smooth * worn * Math.sqrt(Math.max(1, p.ink))
+  return { free, laid: (fixed + free) * Math.min(1, 0.25 + 0.75 * p.pressure) * worn, contact: 1 - Math.exp(-reach * reach) }
+}
+const REST = filmOf(NEUTRAL_PRESS)
+
+/** 直邊往外擠幾倍。1 是中性；愈到後面愈擠不動，紙與字面的間隙是有限的。 */
+const squeezeOf = (p: Press) => {
+  const raw = (filmOf(p).free / REST.free) * p.pressure
+  const cap = 6
+  return clamp((cap * (1 - Math.exp(-raw / cap))) / (cap * (1 - Math.exp(-1 / cap))), 0, 5)
+}
+
+/**
+ * 印不滿的程度，餵給「缺塊」。行話叫 saltiness：壓力不足時墨到不了紙纖維的凹谷，
+ * 影像破成鹽粒狀。所以它看的是接觸率 —— 光滑紙壓力輕一樣碰得到，只會整體偏淡。
+ *
+ * 缺墨刻意不在裡面：真實印刷裡缺墨是「弱、灰」，沒有哪一種缺陷是缺墨把筆畫打出洞。
+ * 小字以前就是被這個成因打碎的。
  */
 const starveOf = (p: Press) =>
-  (1 - p.pressure) * 0.55 + (p.roughness - 1) * 0.35 + Math.max(0, p.wear - 1) * 0.3
+  (REST.contact - filmOf(p).contact) * 0.75 + Math.min(0, p.roughness - 1) * 0.35 + Math.max(0, p.roughness - 1) * 0.12
+
+/** 整體墨量：紙上那層膜有多黑。光學濃度隨膜厚飽和，所以墨多不會更黑，墨少才會發灰。 */
+const inkedOf = (p: Press) => {
+  const dark = (y: number) => 1 - Math.exp(-1.9 * y)
+  return clamp(dark(filmOf(p).laid) / dark(REST.laid), 0.3, 1)
+}
+
+/** 給積墨、圓角與崩角用的等效墨量，0~2，1 是中性。 */
+const inkEqOf = (p: Press) => clamp(p.ink + Math.max(0, p.pressure - 1) * Math.min(1, p.ink) * 0.2, 0, 2)
 
 /**
- * 整體墨量。壓力不足、字面磨低於字身高度、墨本來就少 —— 這三件事都是
- * 墨轉印不完全，而那先表現成整篇發灰，不是形狀缺一塊。
- *
- * 之前整條鏈路沒有任何一道能讓字印得比較淡：contrast 是硬化曲線，只會讓字更黑
- * 或更瘦。所以「壓力輕」以前只能靠缺形狀來表現，那不對 —— 壓輕的版是灰的。
- *
- * 成因全設 1 時回 1，也就是這一道整個不作用。
+ * 邊實中淡的程度。只有壓過頭才出現，而且要有墨可推。
  */
-const inkedOf = (p: Press) =>
-  clamp(
-    1 - (1 - p.pressure) * 0.45 - Math.max(0, p.wear - 1) * 0.2 - Math.max(0, 1 - p.ink) * 0.4,
-    0.3,
-    1
-  )
+const rimOf = (p: Press) => clamp(Math.max(0, p.pressure - 1) * 0.15 * Math.min(1.2, filmOf(p).free / REST.free), 0, 0.18)
 
 /**
- * 等效墨量。「筆畫均勻地胖、字腔填滿」這一組效應的驅動量，0~2，1 是中性。
- *
- * 文獻把 loss of sharpness、thickened counters、haloing 同時列在「上墨量過多」
- * 與「壓力過大」底下，所以這裡以前把壓重算成 0.6 倍的墨多。結果是兩個成因往上
- * 調看到的是同一種胖，分不出來。它們物理上的簽名其實不同：墨多是墨膜厚，
- * 整條筆畫均勻地胖出去；壓重是墨被字面擠到外圍，中央變薄、邊緣堆起一圈。
- * 所以胖跟填滿主要歸上墨量，壓力只留一點點（它終究會多擠出一些墨），
- * 壓重自己的臉交給 squash 與 rim 去長。
- *
- * 往下那一段只認上墨量。壓力不足不會讓筆畫變細，它讓整版發灰（走 inkedOf）——
- * 否則「墨少壓力大」會被算成偏胖，那是反的：那個組合印出來是又瘦又乾淨。
+ * 壓痕深度。base 是該級在中性壓力下的底：實印的大字卡在正常壓力下就看得出輕微凹痕
+ * （照片裡是「很淡的影子」，不是壓過頭那種浮雕），內文級數看不出來所以是 0。
+ * 壓過頭再往上疊；紙粗一點坑壁比較不俐落、影子也重一點，光滑的塗佈紙幾乎壓不出坑。
  */
-const inkEqOf = (p: Press) =>
-  clamp(1 - Math.max(0, 1 - p.ink) + Math.max(0, p.ink - 1) + Math.max(0, p.pressure - 1) * 0.2, 0, 2)
-
-/**
- * 邊實中淡的程度。只有壓過頭才出現，中性以下是 0，所以四個成因全 1 時不作用。
- * 上限 .12：.25 在 2x 螢幕上內部已經灰到像雙線描邊，那是空心字不是印壓。
- */
-const rimOf = (p: Press) => clamp(Math.max(0, p.pressure - 1) * 0.12, 0, 0.12)
-
-/**
- * 壓痕深度。也是只有壓過頭才有：kiss impression 剛好吻到紙，不留坑。
- * 紙粗一點坑壁比較不俐落、影子也重一點；光滑的塗佈紙幾乎壓不出坑。
- */
-const debossOf = (p: Press) => clamp(Math.max(0, p.pressure - 1) * ramp(p.roughness, 0.4, 1, 1.3), 0, 1)
+const debossOf = (p: Press, base: number) =>
+  clamp(base + Math.max(0, p.pressure - 1) * ramp(p.roughness, 0.4, 1, 1.3), 0, 1)
 
 /**
  * 字內濃淡的深度。主要由 unevenness 決定（0 均勻、2 虛處再虛一倍），墨少時略加深 ——
@@ -124,11 +131,8 @@ const inkFloorOf = (p: Press, base: number) => {
 /**
  * 四級共通的部分。錨點都是 d 的倍數，所以每一級各自成立。
  *
- * fill 是這一級對「墨太多」的敏感度。這是整套裡唯一一個反方向的尺度問題：
- * 其他效應都是絕對長度在小字上顯得太強，而 filling 是真的物理上小字先滿 ——
- * 同一層墨膜會把 9pt 的字腔糊掉，24pt 完全正常（Briar Press 上有一模一樣的案例：
- * 小字的字腔全是 blob，同一版的大字沒事，結論是 over-inking）。所以小字級的
- * 錨點要拉得比大字級遠。
+ * 墨多時小字先糊（Briar Press 有實例：9pt 的字腔全滿，同一版的大字沒事）不需要另外的
+ * 係數：gain 是絕對長度，字小了字腔也小，同一圈墨自然先把它填滿。
  */
 const common = (
   p: Press,
@@ -138,13 +142,12 @@ const common = (
     rim: number
     deboss: number
     voidThreshold: number
-    contrast: number
-    threshold: number
     round: BleedKernel
     roundThreshold: number
-    bleed: BleedKernel
-  },
-  fill: number
+    gain: number
+    feather: number
+    squash: number
+  }
 ) => ({
   // 圓角是印刷這個動作本身造成的，跟墨量無關，所以核心不動。但積墨的程度會 ——
   // 墨愈多，交會處填得愈滿，門檻就愈低。
@@ -154,7 +157,7 @@ const common = (
   // 所以「更圓」只能靠門檻連續地推，不能靠換核心跳一階。
   roundThreshold: d.round
     ? clamp(
-        ramp(inkEqOf(p), d.roundThreshold + 0.1, d.roundThreshold, d.roundThreshold - 0.12) +
+        ramp(inkEqOf(p), d.roundThreshold + 0.02, d.roundThreshold, d.roundThreshold - 0.06) +
           Math.max(0, p.wear - 1) * 0.06,
         0.2,
         0.6
@@ -166,30 +169,19 @@ const common = (
   // 比 displace 對紙的反應緩 —— 纖維推歪是紙的表面，起伏是紙的厚度，後者變化小。
   warp: clamp(d.warp * ramp(p.roughness, 0.6, 1, 1.4) * ramp(p.pressure, 1.3, 1, 0.85), 0, 6),
   rim: rimOf(p),
-  deboss: debossOf(p),
+  deboss: debossOf(p, d.deboss),
   voidThreshold: clamp(d.voidThreshold - starveOf(p) * 0.28, 0.35, 1),
-  // 吸墨的紙會讓邊緣滲開；墨上太多的話，再光滑的紙也擋不住。
-  // 中性沿用各級預設（那就是對著見本調出來的值），很吸墨或墨多才一律升到 5，塗佈紙不暈。
-  bleed: (p.absorbency >= 1.3 || inkEqOf(p) >= 1.3 ? 5 : p.absorbency >= 0.5 ? d.bleed : false) as BleedKernel,
-  // 拉硬同時管兩件事：墨少時把淡的部分吃掉（筆畫變細），墨多時把卷積暈出來的
-  // 那一圈全部變實心（筆畫變胖）。threshold 到 0 為止 —— 再正下去連全透明的
-  // 地方都會被拉起來，整個方框會發灰。
-  contrast: clamp(ramp(inkEqOf(p), d.contrast * 0.625, d.contrast, d.contrast * fill), 1, 12),
-  threshold: clamp(ramp(inkEqOf(p), d.threshold * 2.5, d.threshold, 0), -0.5, 0),
+  gain: d.gain * squeezeOf(p),
+  feather: clamp(d.feather * ramp(p.absorbency, 0, 1, 2.4), 0, 2),
+  // 暈圈的不規則跟著擠出去的墨走：擠得愈遠，邊緣愈不受字面控制。
+  squash: clamp(d.squash * Math.sqrt(squeezeOf(p)) * ramp(p.roughness, 0.5, 1, 1.4), 0, 4),
   fade: inkedOf(p),
 })
 
-const chip = (p: Press, d: typeof FILTER_DEFAULTS.text, fill: number): Partial<ChipTuning> => ({
-  ...common(p, d, fill),
-  // 脹開維持各級的預設，成因不去動它。feMorphology 的半徑會被取整到整數裝置像素，
-  // 拿滑桿掃過去會在 0.24→0.27 之間突然粗一圈，而且門檻隨螢幕的 DPR 跑。
-  // 固定值不會跳，所以留著沒關係；「墨往外擠」改由墨暈加拉硬去做。
-  dilate: d.dilate,
+const chip = (p: Press, d: typeof FILTER_DEFAULTS.text): Partial<ChipTuning> => ({
+  ...common(p, d),
   // 小字的窄縫先黏合；墨少時退掉填縫，不靠削除原有筆畫變細。
-  pooling: clamp(d.pooling * ramp(inkEqOf(p), 0, 1, 1.65) * ramp(p.absorbency, 0.4, 1, 1.15), 0, 1),
-  // 暈圈的不規則是印壓的事：壓得愈重，被擠出去的墨愈多，邊緣愈不受字面控制。
-  // 墨量不進來 —— 墨多而壓力正常，多出來的墨是均勻地胖，不是擠出去的。
-  squash: clamp(d.squash * ramp(p.pressure, 0.3, 1, 1.8), 0, 4),
+  pooling: clamp(d.pooling * ramp(inkEqOf(p), 0, 1, 1.5) * ramp(p.absorbency, 0.4, 1, 1.15), 0, 1),
   // 崩角只跟字的年紀有關。新字的缺陷是表面細斑點，舊字是真的崩掉一角 ——
   // 所以年紀一大不只變多，尺度也要變大（頻率降低＝單個缺口變大）。
   chipAmount: clamp(ramp(p.wear, 0, d.chipAmount, d.chipAmount * 2.24), 0, 0.5),
@@ -200,8 +192,8 @@ const chip = (p: Press, d: typeof FILTER_DEFAULTS.text, fill: number): Partial<C
   inkFloor: inkFloorOf(p, d.inkFloor),
 })
 
-const ink = (p: Press, d: typeof FILTER_DEFAULTS.large, fill: number): Partial<InkTuning> => ({
-  ...common(p, d, fill),
+const ink = (p: Press, d: typeof FILTER_DEFAULTS.large): Partial<InkTuning> => ({
+  ...common(p, d),
   inkFloor: inkFloorOf(p, d.inkFloor),
   // 字面磨損在大字上是砂眼變多，同樣限在邊緣帶內。
   pinAmount: clamp(ramp(p.wear, 0, d.pinAmount, d.pinAmount * 2.4), 0, 0.4),
@@ -213,12 +205,11 @@ const ink = (p: Press, d: typeof FILTER_DEFAULTS.large, fill: number): Partial<I
  */
 export const pressTuning = (p: PressInput = {}): FilterTuning => {
   const press = resolvePress(p)
-  // 字愈小，同一層墨膜愈快把字腔填滿。
   return {
-    small: chip(press, FILTER_DEFAULTS.small, 3.6),
-    text: chip(press, FILTER_DEFAULTS.text, 3),
-    heading: chip(press, FILTER_DEFAULTS.heading, 2.5),
-    large: ink(press, FILTER_DEFAULTS.large, 2),
+    small: chip(press, FILTER_DEFAULTS.small),
+    text: chip(press, FILTER_DEFAULTS.text),
+    heading: chip(press, FILTER_DEFAULTS.heading),
+    large: ink(press, FILTER_DEFAULTS.large),
   }
 }
 

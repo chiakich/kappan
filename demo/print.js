@@ -143,7 +143,8 @@ const grainMarkup = (W, H, texture) =>
 
 /**
  * 組出一張紙的 SVG 字串。
- * spec: { text, className, letterSpacing, vertical, vars, filters, fonts, innerWidth, innerHeight, pad, transparent }
+ * spec: { text, className, letterSpacing, vertical, vars, filters, fonts, innerWidth, innerHeight, pad, density, transparent }
+ * density 要等於點陣輸出的倍率，墨的胖瘦才會跟畫面上一致。
  */
 export const sheetSvg = async (spec) => {
   const { w, h, glyphs, font } = layout(spec)
@@ -175,7 +176,7 @@ ${await fontFaceCss(spec.fonts)}
 text { font-family: ${spec.vars['--type']}; font-size: ${font.size}; font-weight: ${font.weight}; text-anchor: middle; dominant-baseline: central; ${spec.vertical ? 'writing-mode: vertical-rl;' : ''} }
 ]]></style>
 <defs>
-${filtersMarkup('lp', spec.filters)}
+${filtersMarkup('lp', spec.filters, false, spec.density)}
 </defs>
 ${spec.transparent ? '' : paperMarkup(W, H, spec.vars['--paper'], texture)}
 <g fill="${ink}" filter="url(#lp-${tier})">

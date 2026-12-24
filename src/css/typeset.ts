@@ -63,6 +63,9 @@ const jitterGeometry = `
  * 跟歪斜分開，因為兩者是不同的成因，也常常只想要其中一種。
  *
  * 深淺與加粗都乘上 --weight，0 就是墨色完全均勻。
+ * 漢字的階度（30 / 52 / 80）對著實印照片定：一版裡最乾的那幾顆字約剩三成墨，
+ * 以前的 16 / 8 乘上常用 --weight .6 之後只剩 10%／5% 的差，肉眼讀不出「這顆沾多、
+ * 那顆沾少」。要更含蓄就調低 --weight，不要改階度。
  * 拉丁字另外走一組，週期更密、幅度是漢字的 1.6 倍：
  *   - 一個字母佔的寬度遠小於漢字，同樣的週期看起來會太稀
  *   - 漢字的墨面積大，一點濃淡差就讀得到；同樣的差落在細細的字母上幾乎看不見
@@ -82,8 +85,9 @@ const jitterWeight = `
 .lp-ch:not(.cj):nth-child(5n+2) { text-shadow: calc(.64px * var(--weight)) 0 0 color-mix(in srgb, var(--ink) 82%, transparent); }
 .lp-ch:not(.cj):nth-child(8n+5) { text-shadow: calc(.56px * var(--weight)) calc(.48px * var(--weight)) 0 color-mix(in srgb, var(--ink) 72%, transparent); }
 .lp-ch:not(.cj):nth-child(13n+3) { text-shadow: calc(-.56px * var(--weight)) 0 0 color-mix(in srgb, var(--ink) 68%, transparent), calc(.56px * var(--weight)) 0 0 color-mix(in srgb, var(--ink) 68%, transparent); }
-.lp-ch.cj:nth-child(11n+6) { color: color-mix(in srgb, var(--ink) calc(100% - 16% * var(--weight)), transparent); }
-.lp-ch.cj:nth-child(17n+3) { color: color-mix(in srgb, var(--ink) calc(100% - 8% * var(--weight)), transparent); }
+.lp-ch.cj:nth-child(11n+6) { color: color-mix(in srgb, var(--ink) calc(100% - 30% * var(--weight)), transparent); }
+.lp-ch.cj:nth-child(17n+3) { color: color-mix(in srgb, var(--ink) calc(100% - 52% * var(--weight)), transparent); }
+.lp-ch.cj:nth-child(29n+13) { color: color-mix(in srgb, var(--ink) calc(100% - 80% * var(--weight)), transparent); }
 .lp-ch.cj:nth-child(13n+8) { text-shadow: calc(.45px * var(--weight)) 0 0 var(--ink), calc(-.45px * var(--weight)) 0 0 var(--ink), 0 calc(.45px * var(--weight)) .3px var(--ink); }
 .lp-ch.cj:nth-child(23n+11) { text-shadow: calc(.35px * var(--weight)) calc(.35px * var(--weight)) 0 var(--ink); }
 `

@@ -10,7 +10,8 @@ const RANGE = {
   grainFrequency: [0.05, 2, 0.01],
   displace: [0, 4, 0.05],
   warp: [0, 6, 0.1],
-  dilate: [0, 1, 0.05],
+  gain: [0, 160, 1],
+  feather: [0, 2, 0.05],
   pooling: [0, 1, 0.01],
   squash: [0, 4, 0.1],
   rim: [0, 0.5, 0.01],
@@ -20,8 +21,6 @@ const RANGE = {
   voidFrequency: [0.05, 1, 0.01],
   voidThreshold: [0.3, 1, 0.005],
   roundThreshold: [0.2, 0.6, 0.01],
-  contrast: [0.5, 8, 0.05],
-  threshold: [-0.5, 0, 0.005],
   fade: [0.3, 1, 0.01],
   inkFrequency: [0.005, 0.2, 0.001],
   inkFloor: [0, 1, 0.01],
@@ -29,7 +28,7 @@ const RANGE = {
   pinAmount: [0, 0.3, 0.005],
 }
 // 核心大小是三選一，不是連續量。
-const KERNELS = ['chipEdge', 'round', 'bleed']
+const KERNELS = ['chipEdge', 'round']
 const HINT = {
   pooling: '筆畫間積墨。小字與本文預設 .25，0 關閉。',
   displace: '小字留在 .3–.7；再大會扯斷細筆畫。',
@@ -37,8 +36,9 @@ const HINT = {
   pinAmount: '砂眼深度；先調 inkFloor 的濃淡，再加一點砂眼。',
   voidThreshold: '越低缺塊越多，從 .7–.85 起調。',
   round: '小字建議關；大核心配高門檻會削掉細橫畫。',
-  bleed: '小字用 3×3，5×5 容易糊住字腔。',
-  dilate: '半徑隨螢幕像素密度跳階，少量固定使用。',
+  gain: '每側往外擠幾微米。四級同值才不會換字號就變胖；墨多約 60–90。',
+  feather: '墨緣散開的程度，不影響胖瘦。',
+  rim: '壓重時中央變淡的程度，超過 .2 會像空心字。',
   inkFloor: '最淡處的底墨；越低越斑駁，從 .75–.9 起試。',
 }
 const hint = (k) => HINT[k] ? `<p class="sg why">${HINT[k]}</p>` : ''
@@ -120,7 +120,7 @@ export const init = (api) => {
         const v = values[key][k]
         if (KERNELS.includes(k)) {
           const opts = [false, 3, 5]
-            .map((o) => `<option value="${o}"${String(o) === String(v) ? ' selected' : ''}>${o === false ? '關' : `${o}×${o}`}</option>`)
+            .map((o) => `<option value="${o}"${String(o) === String(v) ? ' selected' : ''}>${o === false ? '關' : o === 3 ? '窄 94 µm' : '寬 132 µm'}</option>`)
             .join('')
           return `<div class="dial"><div class="head"><p class="tp name">${k}</p></div><select class="sg" data-k="${k}">${opts}</select>${hint(k)}</div>`
         }

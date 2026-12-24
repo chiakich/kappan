@@ -51,28 +51,28 @@ var tokensCss = (o) => {
 };
 
 // src/filters.ts
+var GAIN = 28;
+var FEATHER = 0.35;
 var SMALL = {
   pooling: 0.25,
   grainFrequency: 1.1,
   displace: 0.55,
   warp: 0,
-  dilate: 0,
-  squash: 0.8,
+  gain: GAIN,
+  feather: FEATHER,
+  squash: 0.6,
   rim: 0,
   deboss: 0,
   chipFrequency: 1.7,
   chipAmount: 0.16,
   voidFrequency: 0.35,
-  voidThreshold: 0.66,
+  voidThreshold: 0.59,
   voidHardness: 40,
   voidOctaves: 3,
   voidSeed: 71,
   round: false,
   roundThreshold: 0.41,
   chipEdge: 3,
-  bleed: 3,
-  contrast: 1.5,
-  threshold: -0.1,
   fade: 1,
   inkFrequency: 0.2,
   inkFloor: 1,
@@ -95,31 +95,29 @@ var TEXT = {
   grainFrequency: 0.88,
   displace: 0.65,
   warp: 0,
-  dilate: 0,
-  squash: 1,
+  gain: GAIN,
+  feather: FEATHER,
+  squash: 0.7,
   rim: 0,
   deboss: 0,
   chipFrequency: 1.05,
-  chipAmount: 0.15,
+  chipAmount: 0.2,
   voidFrequency: 0.35,
-  voidThreshold: 0.68,
+  voidThreshold: 0.6,
   voidHardness: 40,
   voidOctaves: 3,
   voidSeed: 71,
   round: false,
   roundThreshold: 0.41,
   chipEdge: 3,
-  bleed: 3,
-  contrast: 1.4,
-  threshold: -0.1,
   fade: 1,
-  inkFrequency: 0.13,
-  inkFloor: 0.8,
+  inkFrequency: 0.065,
+  inkFloor: 0.58,
   grainOctaves: 3,
   chipOctaves: 4,
   seed: 9,
   chipSeed: 27,
-  inkOctaves: 2,
+  inkOctaves: 1,
   inkSeed: 23,
   margin: 16,
   edgeThreshold: 0.8,
@@ -134,33 +132,31 @@ var HEADING = {
   grainFrequency: 0.6,
   displace: 0.65,
   warp: 0.4,
-  dilate: 0.1,
+  gain: GAIN,
+  feather: FEATHER,
   squash: 0.8,
   rim: 0,
-  deboss: 0,
+  deboss: 0.35,
   chipFrequency: 0.5,
-  chipAmount: 0.295,
+  chipAmount: 0.32,
   voidFrequency: 0.35,
-  voidThreshold: 0.72,
+  voidThreshold: 0.645,
   voidHardness: 40,
   voidOctaves: 3,
   voidSeed: 71,
   round: 3,
-  roundThreshold: 0.41,
+  roundThreshold: 0.48,
   chipEdge: 5,
-  bleed: 3,
-  contrast: 1,
-  threshold: -0.095,
   fade: 1,
-  inkFrequency: 0.157,
-  inkFloor: 0.87,
+  inkFrequency: 0.08,
+  inkFloor: 0.55,
   grainOctaves: 3,
   chipOctaves: 4,
   seed: 13,
   chipSeed: 19,
-  inkOctaves: 2,
+  inkOctaves: 1,
   inkSeed: 23,
-  margin: 22,
+  margin: 26,
   edgeThreshold: 0.8,
   warpFrequency: 0.03,
   warpSeed: 3,
@@ -172,26 +168,26 @@ var LARGE = {
   grainFrequency: 0.34,
   displace: 1.2,
   warp: 0.8,
+  gain: GAIN,
+  feather: FEATHER,
+  squash: 0.8,
   rim: 0,
-  deboss: 0,
+  deboss: 0.35,
   inkFrequency: 0.06,
-  inkFloor: 0.8,
+  inkFloor: 0.55,
   pinFrequency: 0.55,
   pinAmount: 1 / 12,
   voidFrequency: 0.35,
-  voidThreshold: 0.66,
+  voidThreshold: 0.63,
   voidHardness: 40,
   voidOctaves: 3,
   voidSeed: 71,
   round: false,
   roundThreshold: 0.49,
   chipEdge: 5,
-  bleed: 5,
-  contrast: 1.8,
-  threshold: -0.03,
   fade: 1,
   grainOctaves: 3,
-  inkOctaves: 3,
+  inkOctaves: 2,
   pinOctaves: 2,
   seed: 7,
   inkSeed: 23,
@@ -200,6 +196,8 @@ var LARGE = {
   edgeThreshold: 0.8,
   warpFrequency: 0.02,
   warpSeed: 3,
+  squashFrequency: 0.14,
+  squashSeed: 37,
   pitRadius: 1
 };
 var wearMask = (input, out, amount) => {
@@ -224,46 +222,67 @@ var voidPass = (t, input, strength, interior) => {
     out: "voided"
   };
 };
-var KERNELS = {
-  3: { matrix: "1 2 1 2 4 2 1 2 1", divisor: 16 },
-  5: { matrix: "1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1", divisor: 256 }
+var UM_PER_PX = 25400 / 96;
+var SPREAD = 132;
+var TROUGH = 150;
+var kernelOf = (um, density, floor = 0) => {
+  const sigma = Math.max(floor, um / UM_PER_PX * density, 0.3);
+  const half = Math.min(3, Math.max(1, Math.ceil(2 * sigma)));
+  const at = Array.from({ length: half * 2 + 1 }, (_, i) => Math.exp(-((i - half) ** 2) / (2 * sigma * sigma)));
+  const matrix = at.flatMap((y) => at.map((x) => Math.round(x * y * 1e3)));
+  return { order: half * 2 + 1, matrix: matrix.join(" "), divisor: matrix.reduce((a, b) => a + b, 0), sigma };
 };
-var bleedFilter = (input, bleed) => {
-  if (!bleed) return "";
-  const k = KERNELS[bleed];
-  return `  <feConvolveMatrix in="${input}" order="${bleed}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="b"/>
+var WIDTH = { 3: 94, 5: 132 };
+var convolve = (input, k, out) => `  <feConvolveMatrix in="${input}" order="${k.order}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="${out}"/>
 `;
+var normalCdf = (z) => {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
+  return z < 0 ? (1 - erf) / 2 : (1 + erf) / 2;
 };
-var roundFilter = (t, out) => {
-  if (!t.round) return { markup: "", out: "SourceGraphic" };
-  const k = KERNELS[t.round];
-  const K = 60;
+var gainPass = (t, input, strength, density, out) => {
+  const gain = t.gain * strength;
+  if (gain <= 0) return { markup: "", out: input };
+  const k = kernelOf(SPREAD, density);
+  const level = normalCdf(-gain / SPREAD);
+  const slope = Math.max(2.5 * k.sigma / (1 + t.feather), 0.5 / level);
+  const scale = t.squash * strength;
+  const wobble = scale > 0 ? `  <feTurbulence type="fractalNoise" baseFrequency="${t.squashFrequency}" numOctaves="2" seed="${t.squashSeed}" result="sq"/>
+  <feDisplacementMap in="spread" in2="sq" scale="${+scale.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="squashed"/>
+` : "";
   return {
-    markup: `  <feConvolveMatrix in="SourceGraphic" order="${t.round}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="rb"/>
-  <feComponentTransfer in="rb" result="${out}"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.roundThreshold).toFixed(2)}"/></feComponentTransfer>
+    markup: `${convolve(input, k, "b")}  <feComponentTransfer in="b" result="spread"><feFuncA type="linear" slope="${+slope.toFixed(3)}" intercept="${+(0.5 - slope * level).toFixed(4)}"/></feComponentTransfer>
+${wobble}  <feComposite in="${input}" in2="${scale > 0 ? "squashed" : "spread"}" operator="over" result="${out}"/>
 `,
     out
   };
 };
-var edgeBand = (t, input) => {
-  if (!t.chipEdge) return { markup: "", out: "" };
-  const k = KERNELS[t.chipEdge];
+var roundFilter = (t, density, out) => {
+  if (!t.round) return { markup: "", out: "SourceGraphic" };
   const K = 60;
   return {
-    markup: `  <feConvolveMatrix in="${input}" order="${t.chipEdge}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="eb"/>
-  <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.edgeThreshold).toFixed(2)}"/></feComponentTransfer>
+    markup: `${convolve("SourceGraphic", kernelOf(WIDTH[t.round], density), "rb")}  <feComponentTransfer in="rb" result="${out}"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.roundThreshold).toFixed(2)}"/></feComponentTransfer>
+`,
+    out
+  };
+};
+var edgeBand = (t, input, density) => {
+  if (!t.chipEdge) return { markup: "", out: "" };
+  const K = 60;
+  return {
+    markup: `${convolve(input, kernelOf(WIDTH[t.chipEdge], density, 0.6), "eb")}  <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.edgeThreshold).toFixed(2)}"/></feComponentTransfer>
   <feComposite in="${input}" in2="einner" operator="out" result="eband"/>
 `,
     out: "eband"
   };
 };
-var rimPass = (rim, input, interior, out) => {
-  if (rim <= 0 || !interior) return { markup: "", out: input };
+var rimPass = (rim, shape, input, density, out) => {
+  if (rim <= 0) return { markup: "", out: input };
+  const slope = 4 * Math.min(1, rim);
   return {
-    markup: `  <feComposite in="${input}" in2="${interior}" operator="in" result="rimIn"/>
-  <feComponentTransfer in="rimIn" result="rimDim"><feFuncA type="linear" slope="${+(1 - Math.min(1, rim)).toFixed(3)}"/></feComponentTransfer>
-  <feComposite in="${input}" in2="${interior}" operator="out" result="rimEdge"/>
-  <feComposite in="rimEdge" in2="rimDim" operator="over" result="${out}"/>
+    markup: `${convolve(shape, kernelOf(TROUGH, density), "deep")}  <feComponentTransfer in="deep" result="trough"><feFuncA type="linear" slope="${+slope.toFixed(3)}" intercept="${+(-0.75 * slope).toFixed(3)}"/></feComponentTransfer>
+  <feComposite in="${input}" in2="trough" operator="out" result="${out}"/>
 `,
     out
   };
@@ -276,7 +295,7 @@ var fadePass = (fade, input, out) => fade >= 1 ? { markup: "", out: input } : {
 var densityMask = (t, floor, out) => {
   const K = 3.2;
   const at = (x) => +(floor + (1 - floor) * x).toFixed(3);
-  const table = [at(0), at(0.45), at(0.85), 1, 1].join(" ");
+  const table = [at(0), at(0.3), at(0.9), 1, 1].join(" ");
   return `  <feTurbulence type="fractalNoise" baseFrequency="${t.inkFrequency}" numOctaves="${t.inkOctaves}" seed="${t.inkSeed}" result="${out}N"/>
   <feColorMatrix in="${out}N" type="luminanceToAlpha" result="${out}L"/>
   <feComponentTransfer in="${out}L" result="${out}S"><feFuncA type="linear" slope="${K}" intercept="${+(0.5 - 0.5 * K).toFixed(3)}"/></feComponentTransfer>
@@ -292,14 +311,12 @@ var inkPass = (t, input, strength, out) => {
     out
   };
 };
-var debossPass = (t, shape, ink2, strength, out) => {
+var debossPass = (t, shape, ink2, strength, density, out) => {
   const depth = Math.min(1, t.deboss * strength);
   if (depth <= 0 || t.pitRadius <= 0) return { markup: "", out: ink2 };
   const shade = +(0.16 * depth).toFixed(3);
   const light = +(0.1 * depth).toFixed(3);
-  const k = KERNELS[3];
-  const soften = (input, out2) => `  <feConvolveMatrix in="${input}" order="3" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="${out2}"/>
-`;
+  const soften = (input, out2) => convolve(input, kernelOf(WIDTH[3], density), out2);
   return {
     markup: `  <feMorphology in="${shape}" operator="dilate" radius="${t.pitRadius}" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>
@@ -325,66 +342,51 @@ var warpPass = (t, input, strength) => {
     out: "warped"
   };
 };
-var squashPass = (t, core, halo, strength, out) => {
-  const scale = t.squash * strength;
-  if (scale <= 0) return "";
-  return `  <feTurbulence type="fractalNoise" baseFrequency="${t.squashFrequency}" numOctaves="2" seed="${t.squashSeed}" result="sq"/>
-  <feDisplacementMap in="${halo}" in2="sq" scale="${+scale.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="squashed"/>
-  <feComposite in="${core}" in2="squashed" operator="over" result="${out}"/>
-`;
-};
-var poolingPass = (amount, input) => {
+var poolingPass = (amount, input, density) => {
   if (amount <= 0) return { markup: "", out: input };
   const control = clamp01(amount);
   const opacity = control <= 0.5 ? control * 1.4 : 0.7 + (control - 0.5) * 0.6;
-  const k = KERNELS[3];
   return {
-    markup: `  <feConvolveMatrix in="${input}" order="3" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="poolBlur"/>
-  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+    markup: `${convolve(input, kernelOf(WIDTH[3], density), "poolBlur")}  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-1"/></feComponentTransfer>
   <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="${+opacity.toFixed(4)}"/></feComponentTransfer>
   <feComposite in="${input}" in2="poolInk" operator="over" result="pooled"/>
 `,
     out: "pooled"
   };
 };
-var chipFilter = (id, t, strength) => {
-  const displace = t.displace * strength;
-  const dilate = t.dilate * strength;
+var chipFilter = (id, t, strength, density) => {
   const size2 = 100 + t.margin * 2;
-  const shaped = roundFilter(t, "shaped");
+  const shaped = roundFilter(t, density, "shaped");
   const warped = warpPass(t, shaped.out, strength);
-  const base = dilate > 0 ? "gain" : "rough";
-  const band = edgeBand(t, base);
+  const band = edgeBand(t, "rough", density);
   const gap = voidPass(t, "chipped", strength, band.out ? "einner" : void 0);
-  const squash = dilate > 0 ? squashPass(t, "rough", "grown", strength, "gain") : "";
-  const pooled = poolingPass(t.pooling * strength, "hard");
+  const gained = gainPass(t, gap.out, strength, density, "hard");
+  const pooled = poolingPass(t.pooling * strength, gained.out, density);
   const inked = inkPass(t, pooled.out, strength, "inked");
-  const rim = rimPass(t.rim, inked.out, band.out ? "einner" : void 0, "rimmed");
+  const rim = rimPass(t.rim, "rough", inked.out, density, "rimmed");
   const fade = fadePass(t.fade, rim.out, "faded");
-  const deboss = debossPass(t, "rough", fade.out, strength, "pressed");
-  const grow = dilate > 0 ? `  <feMorphology in="rough" operator="dilate" radius="${+dilate.toFixed(3)}" result="${squash ? "grown" : "gain"}"/>
-${squash}` : "";
+  const deboss = debossPass(t, "rough", fade.out, strength, density, "pressed");
   return `
 <filter id="${id}" x="-${t.margin}%" y="-${t.margin}%" width="${size2}%" height="${size2}%" color-interpolation-filters="sRGB">
 ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequency="${t.grainFrequency}" numOctaves="${t.grainOctaves}" seed="${t.seed}" result="fib"/>
-  <feDisplacementMap in="${warped.out}" in2="fib" scale="${+displace.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-${grow}  <feTurbulence type="fractalNoise" baseFrequency="${t.chipFrequency}" numOctaves="${t.chipOctaves}" seed="${t.chipSeed}" result="mot"/>
+  <feDisplacementMap in="${warped.out}" in2="fib" scale="${+(t.displace * strength).toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+  <feTurbulence type="fractalNoise" baseFrequency="${t.chipFrequency}" numOctaves="${t.chipOctaves}" seed="${t.chipSeed}" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
 ${wearMask("motl", "chip", t.chipAmount * strength)}${band.markup}${band.out ? `  <feComposite in="chip" in2="${band.out}" operator="in" result="chipRim"/>
-` : ""}  <feComposite in="${base}" in2="${band.out ? "chipRim" : "chip"}" operator="out" result="chipped"/>
-${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? "b" : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${pooled.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`;
+` : ""}  <feComposite in="rough" in2="${band.out ? "chipRim" : "chip"}" operator="out" result="chipped"/>
+${gap.markup}${gained.markup}${pooled.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`;
 };
-var inkFilter = (id, t, strength) => {
+var inkFilter = (id, t, strength, density) => {
   const size2 = 100 + t.margin * 2;
-  const shaped = roundFilter(t, "shaped");
+  const shaped = roundFilter(t, density, "shaped");
   const warped = warpPass(t, shaped.out, strength);
-  const band = edgeBand(t, "rough");
+  const band = edgeBand(t, "rough", density);
   const gap = voidPass(t, "chipped", strength, band.out ? "einner" : void 0);
-  const inked = inkPass(t, "hard", strength, "inked");
-  const rim = rimPass(t.rim, inked.out, band.out ? "einner" : void 0, "rimmed");
+  const gained = gainPass(t, gap.out, strength, density, "hard");
+  const inked = inkPass(t, gained.out, strength, "inked");
+  const rim = rimPass(t.rim, "rough", inked.out, density, "rimmed");
   const fade = fadePass(t.fade, rim.out, "faded");
-  const deboss = debossPass(t, "rough", fade.out, strength, "pressed");
+  const deboss = debossPass(t, "rough", fade.out, strength, density, "pressed");
   return `
 <filter id="${id}" x="-${t.margin}%" y="-${t.margin}%" width="${size2}%" height="${size2}%" color-interpolation-filters="sRGB">
 ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequency="${t.grainFrequency}" numOctaves="${t.grainOctaves}" seed="${t.seed}" result="fib"/>
@@ -393,40 +395,39 @@ ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequenc
   <feColorMatrix in="pin" type="luminanceToAlpha" result="pinl"/>
 ${wearMask("pinl", "pinmask", t.pinAmount * strength)}${band.markup}${band.out ? `  <feComposite in="pinmask" in2="${band.out}" operator="in" result="pinRim"/>
 ` : ""}  <feComposite in="rough" in2="${band.out ? "pinRim" : "pinmask"}" operator="out" result="chipped"/>
-${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? "b" : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`;
+${gap.markup}${gained.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`;
 };
 var FILTER_VARIANTS = {
   /** 新字新墨，幾乎不破。小字級的內文或介面用。 */
   clean: { strength: 0.35 },
   /**
-   * 吃墨：滾筒上墨太多，筆畫脹開糊在一起，但不太破。
+   * 吃墨：滾筒上墨太多，筆畫胖一圈、小字的字腔開始填滿，但不太破。
    */
   inky: {
-    small: { dilate: 0.2, chipAmount: 0.04, voidThreshold: 0.9, contrast: 3.4 },
-    text: { dilate: 0.26, chipAmount: 0.04, voidThreshold: 0.9, contrast: 4 },
-    heading: { bleed: 3, dilate: 0.45, chipAmount: 0.08, voidThreshold: 0.92, contrast: 4.2 },
-    large: { bleed: 3, inkFloor: 0.78, pinAmount: 0.02, voidThreshold: 0.92, contrast: 1.6 }
+    small: { gain: 80, pooling: 0.45, chipAmount: 0.04, voidThreshold: 0.9 },
+    text: { gain: 80, pooling: 0.45, chipAmount: 0.04, voidThreshold: 0.9 },
+    heading: { gain: 80, chipAmount: 0.08, voidThreshold: 0.92 },
+    large: { gain: 80, inkFloor: 0.78, pinAmount: 0.02, voidThreshold: 0.92 }
   }
 };
 var VARIANT_NAMES = Object.keys(FILTER_VARIANTS);
-var oneSet = (idPrefix, tuning) => {
+var oneSet = (idPrefix, tuning, density) => {
   const strength = Math.max(0, tuning.strength ?? 1);
   if (strength === 0) {
     return ["s", "t", "d", "x"].map((tier) => `<filter id="${idPrefix}-${tier}"><feOffset in="SourceGraphic" dx="0" dy="0"/></filter>`).join("\n");
   }
   return [
-    chipFilter(`${idPrefix}-s`, { ...SMALL, ...tuning.small }, strength),
-    chipFilter(`${idPrefix}-t`, { ...TEXT, ...tuning.text }, strength),
-    chipFilter(`${idPrefix}-d`, { ...HEADING, ...tuning.heading }, strength),
-    inkFilter(`${idPrefix}-x`, { ...LARGE, ...tuning.large }, strength)
+    chipFilter(`${idPrefix}-s`, { ...SMALL, ...tuning.small }, strength, density),
+    chipFilter(`${idPrefix}-t`, { ...TEXT, ...tuning.text }, strength, density),
+    chipFilter(`${idPrefix}-d`, { ...HEADING, ...tuning.heading }, strength, density),
+    inkFilter(`${idPrefix}-x`, { ...LARGE, ...tuning.large }, strength, density)
   ].join("\n");
 };
-var filtersMarkup = (idPrefix = "lp", tuning = {}, variants = false) => {
-  const sets = [oneSet(idPrefix, tuning)];
+var filtersMarkup = (idPrefix = "lp", tuning = {}, variants = false, density = 2) => {
+  const sets = [oneSet(idPrefix, tuning, density)];
   if (variants) {
     for (const [name, v] of Object.entries(FILTER_VARIANTS)) {
-      sets.push(oneSet(`${idPrefix}-${name}`, { ...tuning, ...v }));
+      sets.push(oneSet(`${idPrefix}-${name}`, { ...tuning, ...v }, density));
     }
   }
   return sets.join("\n");
@@ -560,8 +561,9 @@ var jitterWeight = `
 .lp-ch:not(.cj):nth-child(5n+2) { text-shadow: calc(.64px * var(--weight)) 0 0 color-mix(in srgb, var(--ink) 82%, transparent); }
 .lp-ch:not(.cj):nth-child(8n+5) { text-shadow: calc(.56px * var(--weight)) calc(.48px * var(--weight)) 0 color-mix(in srgb, var(--ink) 72%, transparent); }
 .lp-ch:not(.cj):nth-child(13n+3) { text-shadow: calc(-.56px * var(--weight)) 0 0 color-mix(in srgb, var(--ink) 68%, transparent), calc(.56px * var(--weight)) 0 0 color-mix(in srgb, var(--ink) 68%, transparent); }
-.lp-ch.cj:nth-child(11n+6) { color: color-mix(in srgb, var(--ink) calc(100% - 16% * var(--weight)), transparent); }
-.lp-ch.cj:nth-child(17n+3) { color: color-mix(in srgb, var(--ink) calc(100% - 8% * var(--weight)), transparent); }
+.lp-ch.cj:nth-child(11n+6) { color: color-mix(in srgb, var(--ink) calc(100% - 30% * var(--weight)), transparent); }
+.lp-ch.cj:nth-child(17n+3) { color: color-mix(in srgb, var(--ink) calc(100% - 52% * var(--weight)), transparent); }
+.lp-ch.cj:nth-child(29n+13) { color: color-mix(in srgb, var(--ink) calc(100% - 80% * var(--weight)), transparent); }
 .lp-ch.cj:nth-child(13n+8) { text-shadow: calc(.45px * var(--weight)) 0 0 var(--ink), calc(-.45px * var(--weight)) 0 0 var(--ink), 0 calc(.45px * var(--weight)) .3px var(--ink); }
 .lp-ch.cj:nth-child(23n+11) { text-shadow: calc(.35px * var(--weight)) calc(.35px * var(--weight)) 0 var(--ink); }
 `;
@@ -654,21 +656,38 @@ var resolvePress = (p) => {
 };
 var clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var ramp = (v, at0, at1, at2) => v <= 1 ? at0 + (at1 - at0) * v : at1 + (at2 - at1) * (v - 1);
-var starveOf = (p) => (1 - p.pressure) * 0.55 + (p.roughness - 1) * 0.35 + Math.max(0, p.wear - 1) * 0.3;
-var inkedOf = (p) => clamp(
-  1 - (1 - p.pressure) * 0.45 - Math.max(0, p.wear - 1) * 0.2 - Math.max(0, 1 - p.ink) * 0.4,
-  0.3,
-  1
-);
-var inkEqOf = (p) => clamp(1 - Math.max(0, 1 - p.ink) + Math.max(0, p.ink - 1) + Math.max(0, p.pressure - 1) * 0.2, 0, 2);
-var rimOf = (p) => clamp(Math.max(0, p.pressure - 1) * 0.12, 0, 0.12);
-var debossOf = (p) => clamp(Math.max(0, p.pressure - 1) * ramp(p.roughness, 0.4, 1, 1.3), 0, 1);
+var FILM = 2;
+var SPLIT = 0.45;
+var filmOf = (p) => {
+  const x = FILM * p.ink;
+  const hold = ramp(p.absorbency, 0.45, 0.7, 1);
+  const fixed = hold * (1 - Math.exp(-x / hold));
+  const free = SPLIT * Math.max(0, x - fixed);
+  const smooth = ramp(p.roughness, 1.8, 1, 0.68);
+  const worn = 1 - Math.max(0, p.wear - 1) * 0.15;
+  const reach = 1.9 * p.pressure * smooth * worn * Math.sqrt(Math.max(1, p.ink));
+  return { free, laid: (fixed + free) * Math.min(1, 0.25 + 0.75 * p.pressure) * worn, contact: 1 - Math.exp(-reach * reach) };
+};
+var REST = filmOf(NEUTRAL_PRESS);
+var squeezeOf = (p) => {
+  const raw = filmOf(p).free / REST.free * p.pressure;
+  const cap = 6;
+  return clamp(cap * (1 - Math.exp(-raw / cap)) / (cap * (1 - Math.exp(-1 / cap))), 0, 5);
+};
+var starveOf = (p) => (REST.contact - filmOf(p).contact) * 0.75 + Math.min(0, p.roughness - 1) * 0.35 + Math.max(0, p.roughness - 1) * 0.12;
+var inkedOf = (p) => {
+  const dark = (y) => 1 - Math.exp(-1.9 * y);
+  return clamp(dark(filmOf(p).laid) / dark(REST.laid), 0.3, 1);
+};
+var inkEqOf = (p) => clamp(p.ink + Math.max(0, p.pressure - 1) * Math.min(1, p.ink) * 0.2, 0, 2);
+var rimOf = (p) => clamp(Math.max(0, p.pressure - 1) * 0.15 * Math.min(1.2, filmOf(p).free / REST.free), 0, 0.18);
+var debossOf = (p, base) => clamp(base + Math.max(0, p.pressure - 1) * ramp(p.roughness, 0.4, 1, 1.3), 0, 1);
 var inkFloorOf = (p, base) => {
   if (base >= 1) return 1;
   const depth = (1 - base) * ramp(p.unevenness, 0, 1, 1.5) * ramp(p.ink, 1.3, 1, 0.6);
   return clamp(1 - depth, 0.15, 1);
 };
-var common = (p, d, fill) => ({
+var common = (p, d) => ({
   // 圓角是印刷這個動作本身造成的，跟墨量無關，所以核心不動。但積墨的程度會 ——
   // 墨愈多，交會處填得愈滿，門檻就愈低。
   round: d.round,
@@ -676,7 +695,7 @@ var common = (p, d, fill) => ({
   // 等於多削掉一點，那就是磨圓。核心大小換不了（3×3 已經是最小的一格），
   // 所以「更圓」只能靠門檻連續地推，不能靠換核心跳一階。
   roundThreshold: d.round ? clamp(
-    ramp(inkEqOf(p), d.roundThreshold + 0.1, d.roundThreshold, d.roundThreshold - 0.12) + Math.max(0, p.wear - 1) * 0.06,
+    ramp(inkEqOf(p), d.roundThreshold + 0.02, d.roundThreshold, d.roundThreshold - 0.06) + Math.max(0, p.wear - 1) * 0.06,
     0.2,
     0.6
   ) : d.roundThreshold,
@@ -686,29 +705,18 @@ var common = (p, d, fill) => ({
   // 比 displace 對紙的反應緩 —— 纖維推歪是紙的表面，起伏是紙的厚度，後者變化小。
   warp: clamp(d.warp * ramp(p.roughness, 0.6, 1, 1.4) * ramp(p.pressure, 1.3, 1, 0.85), 0, 6),
   rim: rimOf(p),
-  deboss: debossOf(p),
+  deboss: debossOf(p, d.deboss),
   voidThreshold: clamp(d.voidThreshold - starveOf(p) * 0.28, 0.35, 1),
-  // 吸墨的紙會讓邊緣滲開；墨上太多的話，再光滑的紙也擋不住。
-  // 中性沿用各級預設（那就是對著見本調出來的值），很吸墨或墨多才一律升到 5，塗佈紙不暈。
-  bleed: p.absorbency >= 1.3 || inkEqOf(p) >= 1.3 ? 5 : p.absorbency >= 0.5 ? d.bleed : false,
-  // 拉硬同時管兩件事：墨少時把淡的部分吃掉（筆畫變細），墨多時把卷積暈出來的
-  // 那一圈全部變實心（筆畫變胖）。threshold 到 0 為止 —— 再正下去連全透明的
-  // 地方都會被拉起來，整個方框會發灰。
-  contrast: clamp(ramp(inkEqOf(p), d.contrast * 0.625, d.contrast, d.contrast * fill), 1, 12),
-  threshold: clamp(ramp(inkEqOf(p), d.threshold * 2.5, d.threshold, 0), -0.5, 0),
+  gain: d.gain * squeezeOf(p),
+  feather: clamp(d.feather * ramp(p.absorbency, 0, 1, 2.4), 0, 2),
+  // 暈圈的不規則跟著擠出去的墨走：擠得愈遠，邊緣愈不受字面控制。
+  squash: clamp(d.squash * Math.sqrt(squeezeOf(p)) * ramp(p.roughness, 0.5, 1, 1.4), 0, 4),
   fade: inkedOf(p)
 });
-var chip = (p, d, fill) => ({
-  ...common(p, d, fill),
-  // 脹開維持各級的預設，成因不去動它。feMorphology 的半徑會被取整到整數裝置像素，
-  // 拿滑桿掃過去會在 0.24→0.27 之間突然粗一圈，而且門檻隨螢幕的 DPR 跑。
-  // 固定值不會跳，所以留著沒關係；「墨往外擠」改由墨暈加拉硬去做。
-  dilate: d.dilate,
+var chip = (p, d) => ({
+  ...common(p, d),
   // 小字的窄縫先黏合；墨少時退掉填縫，不靠削除原有筆畫變細。
-  pooling: clamp(d.pooling * ramp(inkEqOf(p), 0, 1, 1.65) * ramp(p.absorbency, 0.4, 1, 1.15), 0, 1),
-  // 暈圈的不規則是印壓的事：壓得愈重，被擠出去的墨愈多，邊緣愈不受字面控制。
-  // 墨量不進來 —— 墨多而壓力正常，多出來的墨是均勻地胖，不是擠出去的。
-  squash: clamp(d.squash * ramp(p.pressure, 0.3, 1, 1.8), 0, 4),
+  pooling: clamp(d.pooling * ramp(inkEqOf(p), 0, 1, 1.5) * ramp(p.absorbency, 0.4, 1, 1.15), 0, 1),
   // 崩角只跟字的年紀有關。新字的缺陷是表面細斑點，舊字是真的崩掉一角 ——
   // 所以年紀一大不只變多，尺度也要變大（頻率降低＝單個缺口變大）。
   chipAmount: clamp(ramp(p.wear, 0, d.chipAmount, d.chipAmount * 2.24), 0, 0.5),
@@ -718,8 +726,8 @@ var chip = (p, d, fill) => ({
   chipEdge: d.chipEdge,
   inkFloor: inkFloorOf(p, d.inkFloor)
 });
-var ink = (p, d, fill) => ({
-  ...common(p, d, fill),
+var ink = (p, d) => ({
+  ...common(p, d),
   inkFloor: inkFloorOf(p, d.inkFloor),
   // 字面磨損在大字上是砂眼變多，同樣限在邊緣帶內。
   pinAmount: clamp(ramp(p.wear, 0, d.pinAmount, d.pinAmount * 2.4), 0, 0.4),
@@ -728,10 +736,10 @@ var ink = (p, d, fill) => ({
 var pressTuning = (p = {}) => {
   const press = resolvePress(p);
   return {
-    small: chip(press, FILTER_DEFAULTS.small, 3.6),
-    text: chip(press, FILTER_DEFAULTS.text, 3),
-    heading: chip(press, FILTER_DEFAULTS.heading, 2.5),
-    large: ink(press, FILTER_DEFAULTS.large, 2)
+    small: chip(press, FILTER_DEFAULTS.small),
+    text: chip(press, FILTER_DEFAULTS.text),
+    heading: chip(press, FILTER_DEFAULTS.heading),
+    large: ink(press, FILTER_DEFAULTS.large)
   };
 };
 var pressTexture = (p = {}) => clamp(ramp(resolvePress(p).roughness, 0.35, 1, 1), 0, 1);
@@ -773,7 +781,7 @@ var mount = (options = {}, root = document) => {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   svg.setAttribute("style", "position:absolute");
-  svg.innerHTML = filtersMarkup(o.idPrefix, o.filters, o.variants);
+  svg.innerHTML = filtersMarkup(o.idPrefix, o.filters, o.variants, globalThis.devicePixelRatio || 2);
   host.append(style, svg);
   return () => {
     style.remove();

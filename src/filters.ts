@@ -3,7 +3,7 @@
  *
  *   -s 內文小字（位移小、缺角少）
  *   -t 一般行文
- *   -d 標題與印章（多一道 dilate 模擬吃墨脹開）
+ *   -d 標題與印章（多圓角、彎曲與壓痕）
  *   -x 大字／見本級數（印章式的沾墨不勻）
  *
  * 前三支走的是「挖」：噪點遮罩把零星像素 composite out 掉，做鉛字缺角。
@@ -15,12 +15,14 @@
  * 吃墨飽、有的地方虛 —— 印章蓋不勻就是這樣。真正挖掉的只有最後那道細砂眼。
  *
  * 挖的位置固定，參數只改深度：門檻跟著參數跑會在跨過噪點峰值時整片消失。
- * 濃淡場一律排在拉硬之後，否則會被對比推回實心。
+ * 濃淡場一律排在擠墨之後，否則會被邊緣的斜率推回實心。
+ *
+ * 胖瘦、墨緣與邊實中淡都以微米計，四級共用同一組數值，換字號時不會跳。
  *
  * 每一支的參數都開放調整，見 FilterTuning。
  */
 
-/** 墨暈的核心大小。數字是 feConvolveMatrix 的 order。 */
+/** 局部核心的寬度：3 約 94 µm，5 約 132 µm。實際的矩陣照螢幕密度算，見 kernelOf。 */
 export type BleedKernel = false | 3 | 5
 
 /**
@@ -44,15 +46,15 @@ interface Internals {
   warpSeed: number
   /** 壓痕比墨面大出幾個像素。0 為這一級不做壓痕。 */
   pitRadius: number
+  /** 墨暈圈自己的噪點頻率。介於纖維與彎曲之間，暈圈才會是一圈起伏而不是毛邊。 */
+  squashFrequency: number
+  squashSeed: number
 }
 interface ChipInternals extends Internals {
   chipOctaves: number
   chipSeed: number
   inkOctaves: number
   inkSeed: number
-  /** 墨暈圈自己的噪點頻率。介於纖維與彎曲之間，暈圈才會是一圈起伏而不是毛邊。 */
-  squashFrequency: number
-  squashSeed: number
 }
 interface InkInternals extends Internals {
   inkOctaves: number
@@ -77,15 +79,20 @@ export interface ChipTuning {
    * 波長跟字身差不多。內文級數上這個尺度大過字本身所以看不見，大字才開。
    */
   warp: number
-  /** 吃墨脹開的半徑，0 為不脹。 */
-  dilate: number
+  /**
+   * 墨從字面邊緣往外擠出多少，單位是微米。四級用同一個值 —— 墨膜的厚度跟字級無關，
+   * 所以小字相對胖、字腔先滿，是同一個數字自然的結果，不必每級另外調。見 gainPass。
+   */
+  gain: number
+  /** 墨緣有多散，0~2。吸墨的紙高，塗佈紙低；只改邊緣的斜度，不改胖瘦。 */
+  feather: number
   /** 筆畫間的積墨，0~1。0 關閉；0.5 是常用濃度，見 poolingPass。小字預設 .25。 */
   pooling: number
   /**
-   * 被擠出去的那圈墨，邊緣要比字面本身抖多少像素。只在 dilate > 0 時作用。
+   * 被擠出去的那圈墨，邊緣要比字面本身抖多少像素。只在 gain > 0 時作用。
    *
    * 字面壓到紙的那塊是清楚的，被壓力擠到外圍的墨（squash）才是不規則的 ——
-   * 它順著纖維走，哪裡吸得多就往哪裡溢。所以脹開那圈單獨再位移一次，
+   * 它順著纖維走，哪裡吸得多就往哪裡溢。所以擠出去那圈單獨再位移一次，
    * 再把原本的字身蓋回去：核心不動，只有暈圈在晃。
    */
   squash: number
@@ -94,7 +101,7 @@ export interface ChipTuning {
    *
    * 壓力把墨往外擠，筆畫中央的墨膜變薄、邊緣堆起來一圈 —— 印壓過重的字看起來
    * 是「描了邊」的。這是印壓獨有的簽名，墨多不會這樣（墨多是整條均勻地胖）。
-   * 用 edgeBand 算出來的內部遮罩把中央的 alpha 壓下去，最外一圈保持實心。
+   * 中央往內漸漸變淡，沒有明顯的界線；細筆畫沒有「內部」，所以維持實心，不會變雙線。
    */
   rim: number
   /**
@@ -124,12 +131,6 @@ export interface ChipTuning {
   round: BleedKernel
   /** 圓角與積墨的門檻。.5 接近純圓角，愈低愈偏積墨（整體也會胖一點）。 */
   roundThreshold: number
-  /** 墨暈的核心大小：false 不暈、3 暈一像素、5 暈兩像素。見 bleedFilter。 */
-  bleed: BleedKernel
-  /** 最後把 alpha 拉硬的斜率。太低會糊，太高會把濃淡壓平。 */
-  contrast: number
-  /** 拉硬時的偏移，負值等於把淡的部分吃掉。 */
-  threshold: number
   /**
    * 最後整體的墨量，0~1。1 是印飽，愈低愈灰。
    *
@@ -140,8 +141,8 @@ export interface ChipTuning {
   /**
    * 字內濃淡的尺度。數字愈小斑塊愈大；要像鉛字沒坐平，波長得跟字身差不多。
    *
-   * 這跟 -x 的密度場是同一道，但排在拉硬之後：挖式濾鏡的拉硬斜率會把任何灰階
-   * 推回實心，先乘再拉硬等於白做。放在拉硬之後就是純粹的 alpha 縮放，任何字級都準。
+   * 這跟 -x 的密度場是同一道，但排在擠墨之後：擠墨的斜率會把灰階
+   * 推回實心，先乘等於白做。放在後面就是純粹的 alpha 縮放，任何字級都準。
    * 實印上一顆字一側飽一側虛（「日」上半淡、「鑄」左半飽），就是這一道在做。
    */
   inkFrequency: number
@@ -155,6 +156,10 @@ export interface InkTuning {
   displace: number
   /** 整條筆畫被推彎幾個像素。欄位意義同 ChipTuning。 */
   warp: number
+  /** 擠墨、墨緣、暈圈抖動。欄位意義同 ChipTuning。 */
+  gain: number
+  feather: number
+  squash: number
   /** 邊實中淡的程度。欄位意義同 ChipTuning。 */
   rim: number
   /** 壓痕的深度。欄位意義同 ChipTuning。 */
@@ -175,10 +180,6 @@ export interface InkTuning {
   /** 圓角與積墨。欄位意義同 ChipTuning。 */
   round: BleedKernel
   roundThreshold: number
-  /** 墨暈的核心大小：false 不暈、3 暈一像素、5 暈兩像素。見 bleedFilter。 */
-  bleed: BleedKernel
-  contrast: number
-  threshold: number
   /** 整體墨量。欄位意義同 ChipTuning。 */
   fade: number
 }
@@ -186,7 +187,7 @@ export interface InkTuning {
 export interface FilterTuning {
   /**
    * 全域強度倍率。1 為預設，0 直接輸出原字形。
-   * 縮放位移、脹開、積墨與缺角深度，並把濃淡往均勻拉；圓角、墨暈、拉硬與 fade 不受影響。
+   * 縮放位移、擠墨、積墨與缺角深度，並把濃淡往均勻拉；圓角、墨緣與 fade 不受影響。
    */
   strength?: number
   /** 內文小字 */
@@ -200,52 +201,55 @@ export interface FilterTuning {
 }
 
 // 小字要墨暈才讀得出吃墨；大字的缺角與位移本來就看得見，再柔化只會把它糊掉。
-// 缺塊門檻 .66 / .68 / .72 / .66，崩角 .16 / .15 / .295 —— 對著實印見本調出來的；
+// 缺塊門檻 .62 / .63 / .69 / .66，崩角 .16 / .17 / .31 —— 對著實印見本調出來的；
 // -d 與 -x 是分別在二號、初號上直接對出來的，-s / -t 是平滑過的一組，兩邊在三號／二號之間有一階。
-// 墨暈寫的是中性紙下實際渲染的值：press.ts 中性時沿用這裡，紙粗或墨多才一律升到 5。
-// -s / -t 是「平滑過」的一組：位移 .55 → .65 緩升、墨暈一律 3（一像素，髮絲不會被兩像素的暈吞掉）、
-// 拉硬內文略高於標題。字內濃淡的波長取字身一半；六號字身裡塞不下濃淡，floor 留 1（關）。
+// gain 與 feather 四級相同：以前每級用不同的脹開、墨暈與拉硬去湊，三號到二號之間同一種墨會突然
+// 胖三倍。-s / -t 的位移 .55 → .65 緩升；字內濃淡的波長取字身一半，六號塞不下濃淡，floor 留 1（關）。
+// 2026-11 對著日星貳號宋體實印照片與一本舊字書掃描重調過一輪幅度：實印的變異是舊值的兩三倍
+// —— 暈圈在視網膜螢幕上看不見、濃淡像一層灰、細筆畫從不斷。細節在各級的註解裡。
+const GAIN = 28
+const FEATHER = 0.35
 const SMALL: ChipSpec = {
   pooling: 0.25,
-  grainFrequency: 1.1, displace: 0.55, warp: 0, dilate: 0, squash: 0.8, rim: 0, deboss: 0, chipFrequency: 1.7, chipAmount: 0.16,
-  voidFrequency: 0.35, voidThreshold: 0.66, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
+  grainFrequency: 1.1, displace: 0.55, warp: 0, gain: GAIN, feather: FEATHER, squash: 0.6, rim: 0, deboss: 0, chipFrequency: 1.7, chipAmount: 0.16,
+  voidFrequency: 0.35, voidThreshold: 0.59, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: false as BleedKernel, roundThreshold: 0.41,
-  chipEdge: 3, bleed: 3, contrast: 1.5, threshold: -0.1, fade: 1, inkFrequency: 0.2, inkFloor: 1,
+  chipEdge: 3, fade: 1, inkFrequency: 0.2, inkFloor: 1,
   grainOctaves: 2, chipOctaves: 3, seed: 4, chipSeed: 31, inkOctaves: 2, inkSeed: 23, margin: 14, edgeThreshold: 0.8,
   warpFrequency: 0.03, warpSeed: 3, squashFrequency: 0.14, squashSeed: 37, pitRadius: 0,
 }
 // 這一級涵蓋 8 到 17pt，只有一支濾鏡，斑塊相對字身的比例會隨字號略變。
 const TEXT: ChipSpec = {
   pooling: 0.25,
-  grainFrequency: 0.88, displace: 0.65, warp: 0, dilate: 0, squash: 1, rim: 0, deboss: 0, chipFrequency: 1.05, chipAmount: 0.15,
-  voidFrequency: 0.35, voidThreshold: 0.68, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
+  grainFrequency: 0.88, displace: 0.65, warp: 0, gain: GAIN, feather: FEATHER, squash: 0.7, rim: 0, deboss: 0, chipFrequency: 1.05, chipAmount: 0.2,
+  voidFrequency: 0.35, voidThreshold: 0.6, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: false as BleedKernel, roundThreshold: 0.41,
-  chipEdge: 3, bleed: 3, contrast: 1.4, threshold: -0.1, fade: 1, inkFrequency: 0.13, inkFloor: 0.8,
-  grainOctaves: 3, chipOctaves: 4, seed: 9, chipSeed: 27, inkOctaves: 2, inkSeed: 23, margin: 16, edgeThreshold: 0.8,
+  chipEdge: 3, fade: 1, inkFrequency: 0.065, inkFloor: 0.58,
+  grainOctaves: 3, chipOctaves: 4, seed: 9, chipSeed: 27, inkOctaves: 1, inkSeed: 23, margin: 16, edgeThreshold: 0.8,
   warpFrequency: 0.03, warpSeed: 3, squashFrequency: 0.14, squashSeed: 37, pitRadius: 0,
 }
-// -d 這組是拿日星鑄字行貳號宋體的實印照片並排、在二號字上調出來的：邊緣不拉硬（contrast 1），
-// 墨暈 3 留一像素的柔邊而不糊；積墨門檻 .41 接近純圓角；位移 .65 給輪廓一點紙纖維感。
-// 字內濃淡取 .157 / .87：比「一顆字一塊」細得多，是筆畫上細碎的沾墨不勻。
+// -d 這組是拿日星鑄字行貳號宋體的實印照片並排、在二號字上調出來的：積墨門檻 .48 接近純圓角
+// （變胖歸 gain 管，這裡只圓角）；位移 .65 給輪廓一點紙纖維感。
+// 字內濃淡 .07 / .6、單 octave：斑塊尺度貼著筆畫寬，最乾處剩六成墨（照片裡的乾區就是這濃度）。
+// 壓痕給 .45 的底：實印卡在正常壓力下就看得出輕微凹痕，不是只有壓過頭才有。
 const HEADING: ChipSpec = {
   pooling: 0,
-  grainFrequency: 0.6, displace: 0.65, warp: 0.4, dilate: 0.1, squash: 0.8, rim: 0, deboss: 0, chipFrequency: 0.5, chipAmount: 0.295,
-  voidFrequency: 0.35, voidThreshold: 0.72, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
-  round: 3 as BleedKernel, roundThreshold: 0.41,
-  chipEdge: 5, bleed: 3, contrast: 1, threshold: -0.095, fade: 1, inkFrequency: 0.157, inkFloor: 0.87,
-  grainOctaves: 3, chipOctaves: 4, seed: 13, chipSeed: 19, inkOctaves: 2, inkSeed: 23, margin: 22, edgeThreshold: 0.8,
+  grainFrequency: 0.6, displace: 0.65, warp: 0.4, gain: GAIN, feather: FEATHER, squash: 0.8, rim: 0, deboss: 0.35, chipFrequency: 0.5, chipAmount: 0.32,
+  voidFrequency: 0.35, voidThreshold: 0.645, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
+  round: 3 as BleedKernel, roundThreshold: 0.48,
+  chipEdge: 5, fade: 1, inkFrequency: 0.08, inkFloor: 0.55,
+  grainOctaves: 3, chipOctaves: 4, seed: 13, chipSeed: 19, inkOctaves: 1, inkSeed: 23, margin: 26, edgeThreshold: 0.8,
   warpFrequency: 0.03, warpSeed: 3, squashFrequency: 0.14, squashSeed: 37, pitRadius: 1,
 }
-// -x 對著實印照片在初號上調過：位移放到 1.2，拉硬 1.8 讓砂眼與缺塊的邊乾淨一點。
-// 濃淡場移到拉硬之後，對比不再把它壓回去，floor 從 .5 提到 .8 才不會變成整團灰斑。
+// -x 對著實印照片在初號上調過：位移放到 1.2；floor 對齊照片裡「最乾的區域」的濃度。
 const LARGE: InkSpec = {
-  grainFrequency: 0.34, displace: 1.2, warp: 0.8, rim: 0, deboss: 0, inkFrequency: 0.06, inkFloor: 0.8,
+  grainFrequency: 0.34, displace: 1.2, warp: 0.8, gain: GAIN, feather: FEATHER, squash: 0.8, rim: 0, deboss: 0.35, inkFrequency: 0.06, inkFloor: 0.55,
   pinFrequency: 0.55, pinAmount: 1 / 12,
-  voidFrequency: 0.35, voidThreshold: 0.66, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
+  voidFrequency: 0.35, voidThreshold: 0.63, voidHardness: 40, voidOctaves: 3, voidSeed: 71,
   round: false as BleedKernel, roundThreshold: 0.49,
-  chipEdge: 5, bleed: 5, contrast: 1.8, threshold: -0.03, fade: 1,
-  grainOctaves: 3, inkOctaves: 3, pinOctaves: 2, seed: 7, inkSeed: 23, pinSeed: 47, margin: 12, edgeThreshold: 0.8,
-  warpFrequency: 0.02, warpSeed: 3, pitRadius: 1,
+  chipEdge: 5, fade: 1,
+  grainOctaves: 3, inkOctaves: 2, pinOctaves: 2, seed: 7, inkSeed: 23, pinSeed: 47, margin: 12, edgeThreshold: 0.8,
+  warpFrequency: 0.02, warpSeed: 3, squashFrequency: 0.14, squashSeed: 37, pitRadius: 1,
 }
 
 // 缺角遮罩。門檻固定在噪點的 .525，amount 只改深度（上限 .85，永遠留一點底墨）；
@@ -293,27 +297,75 @@ const voidPass = (
   }
 }
 
-/**
- * 墨暈這一道不能用 feGaussianBlur。次像素的 σ 兩個引擎算出來的東西不一樣：
- * WebKit 走規格書那套三次 box blur 近似、box 寬取整數，Skia 在小 σ 走真高斯。
- * 本來只差一點，但緊接著的 feFuncA 會把 alpha 拉硬，那點誤差被斜率放大就成了
- * 整片筆畫脹開黏死 —— Safari 上缺角與濃淡會被吃得一乾二淨。
- *
- * 改用固定係數的高斯核心：規格把 kernelMatrix 寫死，引擎沒有近似的餘地，兩邊逐像素相同。
- *
- * 3 的暈圈只有一像素寬（緊鄰筆畫那圈 alpha = 4/16，再外一圈是 0），所以配上拉硬之後
- * 「把筆畫變胖」的上限就是一邊 1px；要更胖得用 5，暈圈兩像素、上限加倍。
- * 代價是取樣數從 9 變 25，所以預設留在 3，需要範圍的人才指定 5。
- */
-const KERNELS = {
-  3: { matrix: '1 2 1 2 4 2 1 2 1', divisor: 16 },
-  5: { matrix: '1 4 6 4 1 4 16 24 16 4 6 24 36 24 6 4 16 24 16 4 1 4 6 4 1', divisor: 256 },
-} as const
+/** 一個 CSS 像素是幾微米。 */
+const UM_PER_PX = 25400 / 96
+/** 擠墨那道模糊的寬度，微米。 */
+const SPREAD = 132
+/** 壓重時內部往中央變淡的漸層寬度，微米。 */
+const TROUGH = 150
 
-const bleedFilter = (input: string, bleed: BleedKernel) => {
-  if (!bleed) return ''
-  const k = KERNELS[bleed]
-  return `  <feConvolveMatrix in="${input}" order="${bleed}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="b"/>\n`
+/**
+ * 高斯核心，寬度給微米，照螢幕密度換成裝置像素。
+ *
+ * 不用 feGaussianBlur：次像素的 σ 各引擎算出來不一樣（WebKit 走整數寬的 box 近似，
+ * Skia 走真高斯），後面一拉斜率誤差就放大。feConvolveMatrix 的係數寫死，沒有近似的餘地。
+ *
+ * 它的取樣落在裝置像素上，所以矩陣要自己照密度換 —— 寫死 3×3 的話，同一種墨在 1x 螢幕上
+ * 會比 3x 胖三成。floor 給需要至少一像素寬才成立的用途（邊緣帶）。
+ */
+const kernelOf = (um: number, density: number, floor = 0) => {
+  const sigma = Math.max(floor, (um / UM_PER_PX) * density, 0.3)
+  const half = Math.min(3, Math.max(1, Math.ceil(2 * sigma)))
+  const at = Array.from({ length: half * 2 + 1 }, (_, i) => Math.exp(-((i - half) ** 2) / (2 * sigma * sigma)))
+  const matrix = at.flatMap((y) => at.map((x) => Math.round(x * y * 1000)))
+  return { order: half * 2 + 1, matrix: matrix.join(' '), divisor: matrix.reduce((a, b) => a + b, 0), sigma }
+}
+const WIDTH = { 3: 94, 5: 132 } as const
+
+const convolve = (input: string, k: ReturnType<typeof kernelOf>, out: string) =>
+  `  <feConvolveMatrix in="${input}" order="${k.order}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="${out}"/>\n`
+
+/** 標準常態的累積分布，Abramowitz–Stegun 7.1.26。 */
+const normalCdf = (z: number) => {
+  const x = Math.abs(z) / Math.SQRT2
+  const t = 1 / (1 + 0.3275911 * x)
+  const erf = 1 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x)
+  return z < 0 ? (1 - erf) / 2 : (1 + erf) / 2
+}
+
+/**
+ * 擠墨。模糊之後在「離邊緣 gain 微米」那條等高線上切。
+ *
+ * 以前是把模糊的外圈用高對比全推成實心，墨一多每側就胖四分之一毫米，三號以下整個字糊死。
+ * 改成移動等高線有三件事是自然跟著來的：直邊正好胖 gain 微米；髮絲的模糊峰值低，幾乎不胖
+ * （它本來就沒有那麼多墨可以擠）；窄縫兩側的墨疊加，比外緣先滿。
+ *
+ * 原字身最後蓋回去，所以不會有筆畫被門檻切掉。
+ */
+const gainPass = (
+  t: { gain: number; feather: number; squash: number; squashFrequency: number; squashSeed: number },
+  input: string,
+  strength: number,
+  density: number,
+  out: string
+) => {
+  const gain = t.gain * strength
+  if (gain <= 0) return { markup: '', out: input }
+  const k = kernelOf(SPREAD, density)
+  const level = normalCdf(-gain / SPREAD)
+  // 直邊剛好一個裝置像素寬的斜率，再照 feather 放軟；下限保證字外全透明處仍是 0。
+  const slope = Math.max((2.5 * k.sigma) / (1 + t.feather), 0.5 / level)
+  const scale = t.squash * strength
+  const wobble =
+    scale > 0
+      ? `  <feTurbulence type="fractalNoise" baseFrequency="${t.squashFrequency}" numOctaves="2" seed="${t.squashSeed}" result="sq"/>
+  <feDisplacementMap in="spread" in2="sq" scale="${+scale.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="squashed"/>\n`
+      : ''
+  return {
+    markup: `${convolve(input, k, 'b')}  <feComponentTransfer in="b" result="spread"><feFuncA type="linear" slope="${+slope.toFixed(3)}" intercept="${+(0.5 - slope * level).toFixed(4)}"/></feComponentTransfer>
+${wobble}  <feComposite in="${input}" in2="${scale > 0 ? 'squashed' : 'spread'}" operator="over" result="${out}"/>\n`,
+    out,
+  }
 }
 
 /**
@@ -336,13 +388,11 @@ const bleedFilter = (input: string, bleed: BleedKernel) => {
  * 要在內文級數也吃圓角的話，門檻得壓到 .2 上下才留得住次像素的橫畫，但那時整體會胖
  * 一大圈，就不叫圓角叫積墨了。-x 一樣關掉，理由相反：初號 42pt 上的一像素看不出來。
  */
-const roundFilter = (t: { round: BleedKernel; roundThreshold: number }, out: string) => {
+const roundFilter = (t: { round: BleedKernel; roundThreshold: number }, density: number, out: string) => {
   if (!t.round) return { markup: '', out: 'SourceGraphic' }
-  const k = KERNELS[t.round]
   const K = 60
   return {
-    markup: `  <feConvolveMatrix in="SourceGraphic" order="${t.round}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="rb"/>
-  <feComponentTransfer in="rb" result="${out}"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.roundThreshold).toFixed(2)}"/></feComponentTransfer>\n`,
+    markup: `${convolve('SourceGraphic', kernelOf(WIDTH[t.round], density), 'rb')}  <feComponentTransfer in="rb" result="${out}"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.roundThreshold).toFixed(2)}"/></feComponentTransfer>\n`,
     out,
   }
 }
@@ -359,29 +409,27 @@ const roundFilter = (t: { round: BleedKernel; roundThreshold: number }, out: str
  * 冒出來，那是墨沾不勻的樣子。金屬的字面是一塊平頂台地，磨損攻擊的是它的
  * 邊緣與高度 —— 崩角發生在邊上，不會從中間蛀穿。
  */
-const edgeBand = (t: { chipEdge: BleedKernel; edgeThreshold: number }, input: string) => {
+const edgeBand = (t: { chipEdge: BleedKernel; edgeThreshold: number }, input: string, density: number) => {
   if (!t.chipEdge) return { markup: '', out: '' }
-  const k = KERNELS[t.chipEdge]
   const K = 60
   return {
-    markup: `  <feConvolveMatrix in="${input}" order="${t.chipEdge}" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="eb"/>
-  <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.edgeThreshold).toFixed(2)}"/></feComponentTransfer>
+    markup: `${convolve(input, kernelOf(WIDTH[t.chipEdge], density, 0.6), 'eb')}  <feComponentTransfer in="eb" result="einner"><feFuncA type="linear" slope="${K}" intercept="${+(-K * t.edgeThreshold).toFixed(2)}"/></feComponentTransfer>
   <feComposite in="${input}" in2="einner" operator="out" result="eband"/>\n`,
     out: 'eband',
   }
 }
 
 /**
- * 邊實中淡。要排在拉硬之後 —— 拉硬的斜率會把任何小於 1 的內部 alpha 又推回 1。
- * 內部遮罩借 edgeBand 的 einner，所以沒有邊緣帶的濾鏡做不了這一道。
+ * 邊實中淡。離邊緣愈遠愈淡，漸層而不是一刀切 —— 硬邊的內部遮罩會變成雙線描邊的空心字。
+ * 遮罩取字面本身（rough），不取擠完墨的形狀：墨是從字面底下被推走的。
  */
-const rimPass = (rim: number, input: string, interior: string | undefined, out: string) => {
-  if (rim <= 0 || !interior) return { markup: '', out: input }
+const rimPass = (rim: number, shape: string, input: string, density: number, out: string) => {
+  if (rim <= 0) return { markup: '', out: input }
+  // 模糊值 .75 以下（離邊緣約 0.1 mm 內、或筆畫本身太細）完全不動。
+  const slope = 4 * Math.min(1, rim)
   return {
-    markup: `  <feComposite in="${input}" in2="${interior}" operator="in" result="rimIn"/>
-  <feComponentTransfer in="rimIn" result="rimDim"><feFuncA type="linear" slope="${+(1 - Math.min(1, rim)).toFixed(3)}"/></feComponentTransfer>
-  <feComposite in="${input}" in2="${interior}" operator="out" result="rimEdge"/>
-  <feComposite in="rimEdge" in2="rimDim" operator="over" result="${out}"/>\n`,
+    markup: `${convolve(shape, kernelOf(TROUGH, density), 'deep')}  <feComponentTransfer in="deep" result="trough"><feFuncA type="linear" slope="${+slope.toFixed(3)}" intercept="${+(-0.75 * slope).toFixed(3)}"/></feComponentTransfer>
+  <feComposite in="${input}" in2="trough" operator="out" result="${out}"/>\n`,
     out,
   }
 }
@@ -396,9 +444,15 @@ const fadePass = (fade: number, input: string, out: string) =>
       }
 
 /**
- * 濃淡場。fractalNoise 取亮度後擠在 0.5 附近，直接查表只有極少數像素會掉到 floor，
- * 整張遮罩幾乎都是 1。先以 0.5 為中心拉開 3.2 倍，再用一張前半段下沉的表：
- * 大約四分之一的面積會淡下去，其餘保持飽滿 —— 一顆字一側虛一側飽。-x 與挖式三級共用。
+ * 濃淡場。fractalNoise 取亮度後擠在 0.5 附近，先以 0.5 為中心拉開 3.2 倍再查表。
+ *
+ * 拉開後的中位數剛好落在表的中央欄，所以中央欄決定「墨心」：設 .9 —— 一半的像素
+ * 幾乎全黑。實印的墨心就是全黑的，灰的是缺墨的地方，不是到處都灰；以前中央欄 .65，
+ * 印出來整版偏灰、筆畫像墊了一層紗。前兩欄往下沉到 floor：最乾的四分之一面積剩
+ * 五成上下的墨，成斑塊狀 —— 照片裡「一條橫筆一半飽一半乾」靠的就是黑心與乾斑的對比。
+ *
+ * 疊代 1：加一個 octave 就是加一層細粒的靜態噪點，那正是「像濾鏡不像墨」的來源；
+ * 單 octave 的 fractalNoise 是平滑的起伏，才是墨流的斑塊。波長因此要再拉長一點補平滑度。
  */
 const densityMask = (
   t: { inkFrequency: number; inkOctaves: number; inkSeed: number },
@@ -407,7 +461,7 @@ const densityMask = (
 ) => {
   const K = 3.2
   const at = (x: number) => +(floor + (1 - floor) * x).toFixed(3)
-  const table = [at(0), at(0.45), at(0.85), 1, 1].join(' ')
+  const table = [at(0), at(0.3), at(0.9), 1, 1].join(' ')
   return `  <feTurbulence type="fractalNoise" baseFrequency="${t.inkFrequency}" numOctaves="${t.inkOctaves}" seed="${t.inkSeed}" result="${out}N"/>
   <feColorMatrix in="${out}N" type="luminanceToAlpha" result="${out}L"/>
   <feComponentTransfer in="${out}L" result="${out}S"><feFuncA type="linear" slope="${K}" intercept="${+(0.5 - 0.5 * K).toFixed(3)}"/></feComponentTransfer>
@@ -417,7 +471,7 @@ const densityMask = (
 
 /**
  * 字內濃淡。低頻噪點映射成一張大多接近 1、偶爾掉到 floor 的濃淡場，乘進 alpha。
- * 跟 -x 的密度場同一張表，差別在這裡排在拉硬之後 —— 見 ChipTuning.inkFrequency。
+ * 跟 -x 的密度場同一張表，一樣排在擠墨之後 —— 見 ChipTuning.inkFrequency。
  */
 const inkPass = (
   t: { inkFrequency: number; inkFloor: number; inkOctaves: number; inkSeed: number },
@@ -449,6 +503,7 @@ const debossPass = (
   shape: string,
   ink: string,
   strength: number,
+  density: number,
   out: string
 ) => {
   const depth = Math.min(1, t.deboss * strength)
@@ -456,13 +511,11 @@ const debossPass = (
   const shade = +(0.16 * depth).toFixed(3)
   // 亮線壓得比暗線低很多：紙不是純白，亮線一明顯就跟暗線湊成浮雕邊。
   const light = +(0.1 * depth).toFixed(3)
-  // 坑壁不是一條硬線，紙是被慢慢壓下去的。用寫死的 3×3 核心柔化，兩個引擎才一致。
+  // 坑壁不是一條硬線，紙是被慢慢壓下去的，所以柔化一道。
   // 上色不用 feFlood + feComposite in：Chrome 把濾鏡套在 HTML 元素上時會把低 flood-opacity
   // 畫成實心，暗線亮線變成浮雕邊（同一支濾鏡在 SVG 圖檔裡是對的）。feColorMatrix 直接把
   // 牆帶的 alpha 乘成目標濃度並填色，兩條路徑結果相同。
-  const k = KERNELS[3]
-  const soften = (input: string, out: string) =>
-    `  <feConvolveMatrix in="${input}" order="3" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="${out}"/>\n`
+  const soften = (input: string, out: string) => convolve(input, kernelOf(WIDTH[3], density), out)
   return {
     markup: `  <feMorphology in="${shape}" operator="dilate" radius="${t.pitRadius}" result="pit"/>
   <feOffset in="pit" dx="1" dy="1" result="pitSE"/>
@@ -501,90 +554,59 @@ const warpPass = (
 }
 
 /**
- * 墨暈圈單獨抖。脹開之後的形狀再位移一次，然後把沒脹開的字身蓋回去。
- *
- * 位移量比暈圈本身寬，所以有的地方暈圈被拉進字身底下（等於沒暈），
- * 有的地方被推出去（暈得更開）—— 那就是墨順著纖維不均勻地溢出來的樣子。
- * 核心 over 在上面，字面接觸的那塊永遠清楚。
- */
-const squashPass = (
-  t: { squash: number; squashFrequency: number; squashSeed: number },
-  core: string,
-  halo: string,
-  strength: number,
-  out: string
-) => {
-  const scale = t.squash * strength
-  if (scale <= 0) return ''
-  return `  <feTurbulence type="fractalNoise" baseFrequency="${t.squashFrequency}" numOctaves="2" seed="${t.squashSeed}" result="sq"/>
-  <feDisplacementMap in="${halo}" in2="sq" scale="${+scale.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="squashed"/>
-  <feComposite in="${core}" in2="squashed" operator="over" result="${out}"/>\n`
-}
-
-/**
- * 筆畫間積墨，跟圓角分開做。3×3 卷積讓相鄰筆畫的墨相加，狹縫比外緣先填滿；
+ * 筆畫間積墨，跟擠墨分開做。卷積讓相鄰筆畫的墨相加，只有兩側都有墨的縫才過得了門檻，外緣不動；
  * 原字身 over 在上面，所以不像 roundFilter 那樣會用門檻切掉髮絲。
- * 排在拉硬之後、濃淡之前：填縫不會被門檻吃掉，也一起承受缺墨。
+ * 排在擠墨之後、濃淡之前：填縫也一起承受缺墨。
  */
-const poolingPass = (amount: number, input: string) => {
+const poolingPass = (amount: number, input: string, density: number) => {
   if (amount <= 0) return { markup: '', out: input }
   // 常用的 .7 濃度放在控制值正中央，兩側仍連續到 0 / 1。
   const control = clamp01(amount)
   const opacity = control <= 0.5 ? control * 1.4 : 0.7 + (control - 0.5) * 0.6
-  const k = KERNELS[3]
   return {
-    markup: `  <feConvolveMatrix in="${input}" order="3" kernelMatrix="${k.matrix}" divisor="${k.divisor}" edgeMode="none" result="poolBlur"/>
-  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-0.12"/></feComponentTransfer>
+    markup: `${convolve(input, kernelOf(WIDTH[3], density), 'poolBlur')}  <feComponentTransfer in="poolBlur" result="poolDense"><feFuncA type="linear" slope="3" intercept="-1"/></feComponentTransfer>
   <feComponentTransfer in="poolDense" result="poolInk"><feFuncA type="linear" slope="${+opacity.toFixed(4)}"/></feComponentTransfer>
   <feComposite in="${input}" in2="poolInk" operator="over" result="pooled"/>\n`,
     out: 'pooled',
   }
 }
 
-const chipFilter = (id: string, t: ChipSpec, strength: number) => {
-  const displace = t.displace * strength
-  const dilate = t.dilate * strength
+const chipFilter = (id: string, t: ChipSpec, strength: number, density: number) => {
   const size = 100 + t.margin * 2
-  const shaped = roundFilter(t, 'shaped')
+  const shaped = roundFilter(t, density, 'shaped')
   const warped = warpPass(t, shaped.out, strength)
-  const base = dilate > 0 ? 'gain' : 'rough'
-  const band = edgeBand(t, base)
+  const band = edgeBand(t, 'rough', density)
   // einner 由 edgeBand 產生，順序上排在 gap 前面，所以拿得到。
   const gap = voidPass(t, 'chipped', strength, band.out ? 'einner' : undefined)
-  // squash 有開就把脹開的結果先抖過再叫 gain，沒開就直接叫 gain。
-  const squash = dilate > 0 ? squashPass(t, 'rough', 'grown', strength, 'gain') : ''
-  const pooled = poolingPass(t.pooling * strength, 'hard')
+  const gained = gainPass(t, gap.out, strength, density, 'hard')
+  const pooled = poolingPass(t.pooling * strength, gained.out, density)
   const inked = inkPass(t, pooled.out, strength, 'inked')
-  const rim = rimPass(t.rim, inked.out, band.out ? 'einner' : undefined, 'rimmed')
+  const rim = rimPass(t.rim, 'rough', inked.out, density, 'rimmed')
   const fade = fadePass(t.fade, rim.out, 'faded')
-  const deboss = debossPass(t, 'rough', fade.out, strength, 'pressed')
-  const grow =
-    dilate > 0
-      ? `  <feMorphology in="rough" operator="dilate" radius="${+dilate.toFixed(3)}" result="${squash ? 'grown' : 'gain'}"/>\n${squash}`
-      : ''
+  const deboss = debossPass(t, 'rough', fade.out, strength, density, 'pressed')
   return `
 <filter id="${id}" x="-${t.margin}%" y="-${t.margin}%" width="${size}%" height="${size}%" color-interpolation-filters="sRGB">
 ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequency="${t.grainFrequency}" numOctaves="${t.grainOctaves}" seed="${t.seed}" result="fib"/>
-  <feDisplacementMap in="${warped.out}" in2="fib" scale="${+displace.toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-${grow}  <feTurbulence type="fractalNoise" baseFrequency="${t.chipFrequency}" numOctaves="${t.chipOctaves}" seed="${t.chipSeed}" result="mot"/>
+  <feDisplacementMap in="${warped.out}" in2="fib" scale="${+(t.displace * strength).toFixed(3)}" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+  <feTurbulence type="fractalNoise" baseFrequency="${t.chipFrequency}" numOctaves="${t.chipOctaves}" seed="${t.chipSeed}" result="mot"/>
   <feColorMatrix in="mot" type="luminanceToAlpha" result="motl"/>
-${wearMask('motl', 'chip', t.chipAmount * strength)}${band.markup}${band.out ? `  <feComposite in="chip" in2="${band.out}" operator="in" result="chipRim"/>\n` : ''}  <feComposite in="${base}" in2="${band.out ? 'chipRim' : 'chip'}" operator="out" result="chipped"/>
-${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? 'b' : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${pooled.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`
+${wearMask('motl', 'chip', t.chipAmount * strength)}${band.markup}${band.out ? `  <feComposite in="chip" in2="${band.out}" operator="in" result="chipRim"/>\n` : ''}  <feComposite in="rough" in2="${band.out ? 'chipRim' : 'chip'}" operator="out" result="chipped"/>
+${gap.markup}${gained.markup}${pooled.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`
 }
 
-const inkFilter = (id: string, t: InkSpec, strength: number) => {
+const inkFilter = (id: string, t: InkSpec, strength: number, density: number) => {
   const size = 100 + t.margin * 2
-  const shaped = roundFilter(t, 'shaped')
+  const shaped = roundFilter(t, density, 'shaped')
   const warped = warpPass(t, shaped.out, strength)
   // 砂眼也限在邊緣：新字的砂眼是鑄造缺陷（會在面上），但 wear 拉高時多出來的
   // 是磨損，那發生在邊上。兩者共用一道遮罩，取磨損那個位置比較不會像髒點。
-  const band = edgeBand(t, 'rough')
+  const band = edgeBand(t, 'rough', density)
   const gap = voidPass(t, 'chipped', strength, band.out ? 'einner' : undefined)
-  const inked = inkPass(t, 'hard', strength, 'inked')
-  const rim = rimPass(t.rim, inked.out, band.out ? 'einner' : undefined, 'rimmed')
+  const gained = gainPass(t, gap.out, strength, density, 'hard')
+  const inked = inkPass(t, gained.out, strength, 'inked')
+  const rim = rimPass(t.rim, 'rough', inked.out, density, 'rimmed')
   const fade = fadePass(t.fade, rim.out, 'faded')
-  const deboss = debossPass(t, 'rough', fade.out, strength, 'pressed')
+  const deboss = debossPass(t, 'rough', fade.out, strength, density, 'pressed')
   return `
 <filter id="${id}" x="-${t.margin}%" y="-${t.margin}%" width="${size}%" height="${size}%" color-interpolation-filters="sRGB">
 ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequency="${t.grainFrequency}" numOctaves="${t.grainOctaves}" seed="${t.seed}" result="fib"/>
@@ -592,8 +614,7 @@ ${shaped.markup}${warped.markup}  <feTurbulence type="fractalNoise" baseFrequenc
   <feTurbulence type="fractalNoise" baseFrequency="${t.pinFrequency}" numOctaves="${t.pinOctaves}" seed="${t.pinSeed}" result="pin"/>
   <feColorMatrix in="pin" type="luminanceToAlpha" result="pinl"/>
 ${wearMask('pinl', 'pinmask', t.pinAmount * strength)}${band.markup}${band.out ? `  <feComposite in="pinmask" in2="${band.out}" operator="in" result="pinRim"/>\n` : ''}  <feComposite in="rough" in2="${band.out ? 'pinRim' : 'pinmask'}" operator="out" result="chipped"/>
-${gap.markup}${bleedFilter(gap.out, t.bleed)}  <feComponentTransfer in="${t.bleed ? 'b' : gap.out}" result="hard"><feFuncA type="linear" slope="${t.contrast}" intercept="${t.threshold}"/></feComponentTransfer>
-${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`
+${gap.markup}${gained.markup}${inked.markup}${rim.markup}${fade.markup}${deboss.markup}</filter>`
 }
 
 /**
@@ -606,13 +627,13 @@ export const FILTER_VARIANTS = {
   /** 新字新墨，幾乎不破。小字級的內文或介面用。 */
   clean: { strength: 0.35 },
   /**
-   * 吃墨：滾筒上墨太多，筆畫脹開糊在一起，但不太破。
+   * 吃墨：滾筒上墨太多，筆畫胖一圈、小字的字腔開始填滿，但不太破。
    */
   inky: {
-    small: { dilate: 0.2, chipAmount: 0.04, voidThreshold: 0.9, contrast: 3.4 },
-    text: { dilate: 0.26, chipAmount: 0.04, voidThreshold: 0.9, contrast: 4 },
-    heading: { bleed: 3 as const, dilate: 0.45, chipAmount: 0.08, voidThreshold: 0.92, contrast: 4.2 },
-    large: { bleed: 3 as const, inkFloor: 0.78, pinAmount: 0.02, voidThreshold: 0.92, contrast: 1.6 },
+    small: { gain: 80, pooling: 0.45, chipAmount: 0.04, voidThreshold: 0.9 },
+    text: { gain: 80, pooling: 0.45, chipAmount: 0.04, voidThreshold: 0.9 },
+    heading: { gain: 80, chipAmount: 0.08, voidThreshold: 0.92 },
+    large: { gain: 80, inkFloor: 0.78, pinAmount: 0.02, voidThreshold: 0.92 },
   },
 } satisfies Record<string, FilterTuning>
 
@@ -621,7 +642,7 @@ export type VariantName = keyof typeof FILTER_VARIANTS
 /** CSS 那邊要照這份產 class，兩邊名字必須同源，否則會出現指向不存在濾鏡的 class。 */
 export const VARIANT_NAMES = Object.keys(FILTER_VARIANTS) as VariantName[]
 
-const oneSet = (idPrefix: string, tuning: FilterTuning) => {
+const oneSet = (idPrefix: string, tuning: FilterTuning, density: number) => {
   const strength = Math.max(0, tuning.strength ?? 1)
   // 0 是原字形。空的 <filter> 不合法，放一道無位移的 feOffset 當恆等。
   if (strength === 0) {
@@ -630,10 +651,10 @@ const oneSet = (idPrefix: string, tuning: FilterTuning) => {
       .join('\n')
   }
   return [
-    chipFilter(`${idPrefix}-s`, { ...SMALL, ...tuning.small }, strength),
-    chipFilter(`${idPrefix}-t`, { ...TEXT, ...tuning.text }, strength),
-    chipFilter(`${idPrefix}-d`, { ...HEADING, ...tuning.heading }, strength),
-    inkFilter(`${idPrefix}-x`, { ...LARGE, ...tuning.large }, strength),
+    chipFilter(`${idPrefix}-s`, { ...SMALL, ...tuning.small }, strength, density),
+    chipFilter(`${idPrefix}-t`, { ...TEXT, ...tuning.text }, strength, density),
+    chipFilter(`${idPrefix}-d`, { ...HEADING, ...tuning.heading }, strength, density),
+    inkFilter(`${idPrefix}-x`, { ...LARGE, ...tuning.large }, strength, density),
   ].join('\n')
 }
 
@@ -643,12 +664,15 @@ const oneSet = (idPrefix: string, tuning: FilterTuning) => {
  * variants 打開才會多產那三套。務必跟 letterpressCss 的同名選項一致 ——
  * CSS 給了 class 而 SVG 沒給濾鏡的話，`filter: url(#不存在)` 會讓元素整個不渲染，
  * 不是靜默忽略。
+ *
+ * density 是輸出的像素密度（devicePixelRatio，存圖時是輸出倍率）。卷積核心照它換算，
+ * 同一種墨在不同螢幕上才一樣胖。靜態檔與 SSR 不知道螢幕，用 2。
  */
-export const filtersMarkup = (idPrefix = 'lp', tuning: FilterTuning = {}, variants = false) => {
-  const sets = [oneSet(idPrefix, tuning)]
+export const filtersMarkup = (idPrefix = 'lp', tuning: FilterTuning = {}, variants = false, density = 2) => {
+  const sets = [oneSet(idPrefix, tuning, density)]
   if (variants) {
     for (const [name, v] of Object.entries(FILTER_VARIANTS)) {
-      sets.push(oneSet(`${idPrefix}-${name}`, { ...tuning, ...v }))
+      sets.push(oneSet(`${idPrefix}-${name}`, { ...tuning, ...v }, density))
     }
   }
   return sets.join('\n')
